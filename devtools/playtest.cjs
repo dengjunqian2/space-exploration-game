@@ -208,6 +208,33 @@ async function main() {
   check('scan charts Wisp', (await g(() => window.__game.debug.planet('wisp').charted)) === true);
   check('Wisp survey yields helium and ice', heW1 - heW0 >= 15 && iceW1 - iceW0 === 4, `helium ${heW0} -> ${heW1.toFixed(1)}, ice ${iceW0} -> ${iceW1}`);
 
+  // 7f. Scanning the new moon Nereid charts it and yields star coral
+  // and ice. Like Wisp it is scanned from the far side of its host:
+  // from there the moon is nearer than Tethys itself, so the scan
+  // targets the moon, not the ocean world. The hold is emptied first
+  // so the grants are exact — unlike Wisp, Nereid sits far from
+  // Zephyr, so no scooping inflates the helium mid-scan (there is no
+  // helium here at all: coral 4, ice 6).
+  await g(() => { for (const k of ['titanium', 'helium', 'ice', 'xeno', 'relic', 'platinum', 'coral']) window.__game.debug.setCargo(k, 0); });
+  const nereid = await g(() => {
+    const n = window.__game.debug.planet('nereid');
+    const t = window.__game.debug.planet('tethys');
+    return { nx: n.x, ny: n.y, tx: t.x, ty: t.y };
+  });
+  const ndx = nereid.nx - nereid.tx;
+  const ndy = nereid.ny - nereid.ty;
+  const nd = Math.hypot(ndx, ndy);
+  await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: nereid.nx + (ndx / nd) * 120, y: nereid.ny + (ndy / nd) * 120 });
+  const coN0 = await g(() => window.__game.ship.cargo.coral);
+  const iceN0 = await g(() => window.__game.ship.cargo.ice);
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.charted >= 6, 8000, 'nereid charted');
+  await page.keyboard.up('Space');
+  const coN1 = await g(() => window.__game.ship.cargo.coral);
+  const iceN1 = await g(() => window.__game.ship.cargo.ice);
+  check('scan charts Nereid', (await g(() => window.__game.debug.planet('nereid').charted)) === true);
+  check('Nereid survey yields star coral and ice', coN1 - coN0 === 4 && iceN1 - iceN0 === 6, `coral ${coN0} -> ${coN1}, ice ${iceN0} -> ${iceN1}`);
+
   // 8. Gas scooping near Zephyr adds helium-3.
   const zephyr = await g(() => { const p = window.__game.debug.planet('zephyr'); return { x: p.x, y: p.y, r: p.r }; });
   await g(({ x, y }) => window.__game.debug.teleport(x, y + 200), { x: zephyr.x, y: zephyr.y });
@@ -301,7 +328,7 @@ async function main() {
   await waitFor(page, () => window.__game.world.anomalies.find((a) => a.id === 'relic').found, 8000, 'relic found');
   await page.keyboard.up('Space');
   check('relic found, survey ready', (await g(() => window.__game.world.won)) === true);
-  check('System Master completes at 14 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
+  check('System Master completes at 15 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
   const home = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
   await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), home);
   await page.keyboard.press('KeyE');
@@ -641,6 +668,25 @@ async function main() {
   const hintDbg = await g(() => window.__game.debugLabels());
   const hintGap = hintDbg.hint && hintDbg.logRect ? hintDbg.logRect.y - (hintDbg.hint.y + 6.5) : null;
   check('controls hint clears the log panel', hintGap !== null && hintGap >= 8, hintDbg.hint && hintDbg.logRect ? `hint y ${hintDbg.hint.y}, log top ${hintDbg.logRect.y}, gap ${hintGap.toFixed(1)}` : 'no hint or log rect');
+
+  // 19. The v7 danger staging: Thalassa's disc does not intersect the
+  // staged frame at all. The ship parks at the densest cluster at
+  // least 950 from the planet (v6 parked 68 away, on its rim, with
+  // two rocks on its face), so no belt rock can sit on the planet in
+  // this shot. The belt geometry is unchanged — only the parking spot
+  // moved — so the check asserts the frame, not the belt.
+  await page.goto(BASE + '?shot=danger&seed=7', { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__shotReady === true, null, { timeout: 120000 });
+  const dangerFrame = await g(() => {
+    const w = window.__game.world;
+    const cam = window.__game.cameraFor();
+    const t = w.planets.find((p) => p.id === 'thalassa');
+    const sx = t.x - cam.x;
+    const sy = t.y - cam.y;
+    const offFrame = Math.abs(sx - 640) > 640 + t.r || Math.abs(sy - 400) > 400 + t.r;
+    return { offFrame, shipToThalassa: Math.hypot(w.ship.x - t.x, w.ship.y - t.y), thalassaScreen: { x: sx, y: sy } };
+  });
+  check('danger shot frames Thalassa clear of belt rocks', dangerFrame.offFrame, `Thalassa at screen (${dangerFrame.thalassaScreen.x.toFixed(0)}, ${dangerFrame.thalassaScreen.y.toFixed(0)}), ship ${dangerFrame.shipToThalassa.toFixed(0)} away`);
 
   // 18. No errors, no failed or external requests.
   check('no console/page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
