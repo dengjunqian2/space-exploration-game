@@ -1,0 +1,147 @@
+// Starfall Frontier — all the content: the nine worlds of the Vela
+// Reach, its three stations, twelve anomaly sites, eight contracts and
+// the lore the exploration log quotes. Nothing here is copied from
+// another game: every name, place and line is written for this system.
+export const STAR = { x: 3200, y: 2200, r: 150, name: 'Vela Prime' };
+
+// Planets: orbit radius and starting angle around Vela Prime, size,
+// colours, what a survey finds there, and the line the log records.
+export const PLANETS = [
+  {
+    id: 'auralis', name: 'Auralis', orbit: 470, angle: 0.6, r: 64,
+    colors: ['#2f7fc9', '#3fae7a', '#7fc9e8'],
+    yields: { ice: 6, xeno: 2 },
+    blurb: 'Home world. Blue oceans, green coasts, the only cities in the Reach.',
+    lore: 'Auralis keeps its weather gentle and its harbours busy. Every surveyor starts here, and every cargo ends here.',
+  },
+  {
+    id: 'cinder', name: 'Cinder', orbit: 660, angle: 2.4, r: 46,
+    colors: ['#c94a2f', '#e87f3a', '#5a1f14'],
+    yields: { titanium: 12 },
+    blurb: 'A volcanic foundry world. Rivers of lava, skies of ash, titanium everywhere.',
+    lore: 'Cinder never cooled. Its foundries run on the planet itself, and its titanium is the cheapest hull metal in the Reach.',
+  },
+  {
+    id: 'thalassa', name: 'Thalassa', orbit: 880, angle: 4.1, r: 58,
+    colors: ['#1f5fa8', '#2f8fc9', '#9fd8ff'],
+    yields: { ice: 10, xeno: 4 },
+    blurb: 'One ocean, no land. Something glows beneath the waves at night.',
+    lore: 'Thalassa has no shore anywhere. The glow in its deep water is alive, patient, and still unclassified.',
+  },
+  {
+    id: 'kestrel', name: 'Kestrel', orbit: 1060, angle: 5.6, r: 50,
+    colors: ['#c98f2f', '#e8b45a', '#7a5a1f'],
+    yields: { titanium: 8, ice: 2 },
+    blurb: 'A desert of red dunes and buried ruins. The wind uncovers a new wall every year.',
+    lore: 'Kestrel was wet once. Its dry riverbeds still hold titanium nodules, and its ruins hold older questions.',
+  },
+  {
+    id: 'boreas', name: 'Boreas', orbit: 1240, angle: 1.3, r: 52,
+    colors: ['#cfe8f5', '#9fd0e8', '#5a8fb0'],
+    yields: { ice: 14 },
+    blurb: 'A frozen world of white plains and blue crevasses. Pure water ice, easy to cut.',
+    lore: 'Boreas is a glacier the size of a planet. Cut ice here is the Reach’s drinking water and rocket propellant both.',
+  },
+  {
+    id: 'zephyr', name: 'Zephyr', orbit: 1420, angle: 3.3, r: 92,
+    colors: ['#e8d8a8', '#c9a86a', '#8f7a4a'],
+    yields: { helium: 16 },
+    blurb: 'A banded gas giant. Skim its upper clouds for helium-3 — free, if you dare the winds.',
+    lore: 'Zephyr’s storms are wider than planets. Its helium-3 keeps the Reach’s reactors lit, and its winds keep pilots humble.',
+  },
+  {
+    id: 'verdant', name: 'Verdant', orbit: 1600, angle: 0.2, r: 56,
+    colors: ['#2f8f3a', '#5ac95a', '#1f5a2f'],
+    yields: { xeno: 10, ice: 4 },
+    blurb: 'A jungle world under a green canopy. Every leaf sampled is a new species.',
+    lore: 'Verdant’s canopy hides a biology found nowhere else. Xenobiologists pay well for samples, and ask for more.',
+  },
+  {
+    id: 'obsidian', name: 'Obsidian', orbit: 1780, angle: 4.8, r: 44,
+    colors: ['#3a2f4a', '#5a4a72', '#1f1626'],
+    yields: { relic: 3, titanium: 6 },
+    blurb: 'A dark rock that never sees its sun. Old machines sleep in its craters.',
+    lore: 'Obsidian turns one face to the dark forever. The machines in its craters predate every colony — and still hum.',
+  },
+  {
+    id: 'halo', name: 'Halo', orbit: 1960, angle: 2.9, r: 70,
+    colors: ['#a88fc9', '#c9a8e8', '#6a4a8f'],
+    yields: { helium: 8, relic: 2 },
+    blurb: 'A lilac ringed world at the edge of the Reach. Its rings glitter with old wreckage.',
+    lore: 'Halo’s rings are beautiful and full of wreckage. Prospectors find helium in the ice — and relics in the wrecks.',
+  },
+];
+
+// Stations: where you dock, refuel, repair, sell cargo, buy upgrades
+// and turn in contracts. Each sits just off its planet's orbit.
+export const STATIONS = [
+  {
+    id: 'meridian', name: 'Meridian Gate', orbit: 550, angle: 0.9,
+    blurb: 'Home station. The Reach’s front door, and where the Grand Survey ends.',
+    home: true,
+  },
+  {
+    id: 'cinder-dock', name: 'Cinder Dock', orbit: 760, angle: 2.7,
+    blurb: 'A foundry dock above Cinder. Hot, loud, and always buying titanium.',
+  },
+  {
+    id: 'zephyr-rig', name: 'Zephyr Rig', orbit: 1360, angle: 3.6,
+    blurb: 'A gas-harvesting rig in Zephyr’s shadow. Helium-3 by the tonne.',
+  },
+];
+
+// Anomaly sites: fly close and scan to reveal what they are. The
+// Starfall Relic is the last piece of the Grand Survey.
+export const ANOMALIES = [
+  { id: 'wayfarer', name: 'Derelict “SS Wayfarer”', orbit: 600, angle: 5.2, lore: 'A colony ship, dead in space for forty years. Her log ends mid-sentence.' },
+  { id: 'monolith', name: 'Monolith of Kess', orbit: 700, angle: 1.9, lore: 'A black slab, ten metres tall, warm to the touch, older than the Reach.' },
+  { id: 'asha', name: 'Comet Asha', orbit: 900, angle: 0.4, lore: 'A comet with a tail of green fire. Its ice holds organic chains.' },
+  { id: 'blackbox', name: 'Black Box Beacon', orbit: 1000, angle: 5.9, lore: 'A beacon repeating one word: “listen”. Nobody knows who set it.' },
+  { id: 'frozen-signal', name: 'Frozen Signal', orbit: 1060, angle: 2.2, lore: 'A signal frozen in Boreas ice, still broadcasting on a dead frequency.' },
+  { id: 'crystal', name: 'Crystal Field', orbit: 1300, angle: 0.8, lore: 'A field of singing crystals. They ring when the solar wind touches them.' },
+  { id: 'relay', name: 'Ancient Relay', orbit: 1400, angle: 5.4, lore: 'A relay station, still routing traffic for a network that no longer exists.' },
+  { id: 'ghost', name: 'Ghost Freighter', orbit: 1620, angle: 1.5, lore: 'A freighter with full holds and no crew. Her cargo manifest is blank.' },
+  { id: 'void-bloom', name: 'Void Bloom', orbit: 1660, angle: 0.1, lore: 'A flower of light, blooming in hard vacuum. It opens when a ship comes near.' },
+  { id: 'archive', name: 'Solar Archive', orbit: 1760, angle: 4.4, lore: 'A vault of star charts, left in deep orbit by a surveyor who never came back.' },
+  { id: 'echo', name: 'Echo Probe', orbit: 1880, angle: 3.0, lore: 'A probe that answers every scan with a scan of its own. It is learning us.' },
+  { id: 'relic', name: 'The Starfall Relic', orbit: 2060, angle: 5.0, relic: true, lore: 'The thing the Grand Survey is for: a shard of a fallen star, still warm, still singing.' },
+];
+
+// Contracts: jobs the stations pay for. Chart contracts pay on the
+// scan; delivery contracts pay when you dock carrying the cargo; the
+// relic contract pays the moment the relic is found.
+export const CONTRACTS = [
+  { id: 'first-light', name: 'First Light', type: 'chart', count: 1, reward: 100, desc: 'Chart any 1 planet.' },
+  { id: 'cartographer', name: 'Cartographer', type: 'chart', count: 3, reward: 200, desc: 'Chart any 3 planets.' },
+  { id: 'full-survey', name: 'Full Survey', type: 'chart', count: 6, reward: 400, desc: 'Chart any 6 planets.' },
+  { id: 'system-master', name: 'System Master', type: 'chart', count: 9, reward: 800, desc: 'Chart all 9 planets.' },
+  { id: 'ore-haul', name: 'Ore Haul', type: 'deliver', resource: 'titanium', count: 40, reward: 300, desc: 'Dock carrying 40 Titanium.' },
+  { id: 'ice-run', name: 'Ice Run', type: 'deliver', resource: 'ice', count: 30, reward: 250, desc: 'Dock carrying 30 Water Ice.' },
+  { id: 'gas-harvest', name: 'Gas Harvest', type: 'deliver', resource: 'helium', count: 25, reward: 350, desc: 'Dock carrying 25 Helium-3.' },
+  { id: 'starfall', name: 'The Starfall Relic', type: 'find', count: 1, reward: 500, desc: 'Find the Starfall Relic.' },
+];
+
+export function planetPosition(planet, time) {
+  // Planets drift slowly around the star, so the map stays alive.
+  const angle = planet.angle + time * 0.004;
+  return {
+    x: STAR.x + Math.cos(angle) * planet.orbit,
+    y: STAR.y + Math.sin(angle) * planet.orbit,
+  };
+}
+
+export function stationPosition(station, time) {
+  const angle = station.angle + time * 0.004;
+  return {
+    x: STAR.x + Math.cos(angle) * station.orbit,
+    y: STAR.y + Math.sin(angle) * station.orbit,
+  };
+}
+
+export function anomalyPosition(anomaly, time) {
+  const angle = anomaly.angle + time * 0.002;
+  return {
+    x: STAR.x + Math.cos(angle) * anomaly.orbit,
+    y: STAR.y + Math.sin(angle) * anomaly.orbit,
+  };
+}

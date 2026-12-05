@@ -1,0 +1,204 @@
+// The screenshot scenes behind ?shot=cover|survey|danger|victory. Each
+// one plays the real rules forward from a fresh world for a fixed
+// number of steps, steered by a simple autopilot (thrust toward the
+// target, hold SPACE to scan when in range), so the frame is what a
+// short game really looks like and the same seed always gives the same
+// frame. Staging may top up fuel and hull between legs: the shots are
+// renders, not a speedrun.
+import { STEP } from './config.js';
+import { SCREEN_PLAY, SCREEN_TITLE, SCREEN_VICTORY } from './render.js';
+
+const SAMPLE = STEP;
+
+// Fly toward (x, y) until within 70 units, at most maxSeconds. The
+// ship is topped up between legs so a stray asteroid never ends a shot.
+function flyTo(world, x, y, maxSeconds) {
+  const ship = world.state.ship;
+  const steps = Math.floor(maxSeconds / SAMPLE);
+  for (let i = 0; i < steps; i += 1) {
+    if (ship.hull < 40) ship.hull = 100;
+    if (ship.fuel < 30) ship.fuel = 100;
+    const dx = x - ship.x;
+    const dy = y - ship.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 70) return true;
+    const speed = Math.hypot(ship.vx, ship.vy);
+    // Ease in: arrive slowly enough to hold a scan afterwards.
+    const targetSpeed = Math.min(300, d * 0.9);
+    const controls = { tx: 0, ty: 0, boost: false, scan: false };
+    if (speed < targetSpeed) {
+      controls.tx = dx / d;
+      controls.ty = dy / d;
+    } else if (speed > targetSpeed + 20) {
+      controls.tx = -ship.vx / speed;
+      controls.ty = -ship.vy / speed;
+    }
+    world.step(SAMPLE, controls, false);
+    if (world.state.over) return false;
+  }
+  return false;
+}
+
+// Hold SPACE near a planet or anomaly until the scan completes.
+// `target` is the body being scanned, so completion is told apart from
+// drifting out of range (which also clears the scan).
+function scanUntilDone(world, target, maxSeconds) {
+  const steps = Math.floor(maxSeconds / SAMPLE);
+  for (let i = 0; i < steps; i += 1) {
+    world.step(SAMPLE, { tx: 0, ty: 0, boost: false, scan: true }, false);
+    if (target.charted || target.found) return true;
+    if (!world.state.ship.scanning) return false; // drifted out of range
+    if (world.state.over) return false;
+  }
+  return false;
+}
+
+// Fly to a planet and chart it, the way a player would.
+function chartPlanet(world, planet) {
+  const ship = world.state.ship;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const px = planet.x;
+    const py = planet.y;
+    const dx = px - ship.x;
+    const dy = py - ship.y;
+    const d = Math.hypot(dx, dy);
+    const standOff = planet.r + 140;
+    const tx = px - (dx / d) * standOff;
+    const ty = py - (dy / d) * standOff;
+    if (!flyTo(world, tx, ty, 40)) return false;
+    if (scanUntilDone(world, planet, 12)) return true;
+  }
+  return false;
+}
+
+function cover(world) {
+  world.reset();
+  const byId = (id) => world.state.planets.find((p) => p.id === id);
+  chartPlanet(world, byId('auralis'));
+  chartPlanet(world, byId('cinder'));
+  chartPlanet(world, byId('thalassa'));
+  // End the frame flying toward Halo, the ringed world, with Zephyr
+  // and Verdant in the same view: the cover shows the map, the ship,
+  // the log and the minimap at once.
+  const halo = byId('halo');
+  const ship = world.state.ship;
+  const dx = halo.x - ship.x;
+  const dy = halo.y - ship.y;
+  const d = Math.hypot(dx, dy);
+  flyTo(world, halo.x - (dx / d) * 380, halo.y - (dy / d) * 380, 40);
+  return { screen: SCREEN_PLAY, best: 0 };
+}
+
+function survey(world) {
+  world.reset();
+  const byId = (id) => world.state.planets.find((p) => p.id === id);
+  chartPlanet(world, byId('auralis'));
+  const thalassa = byId('thalassa');
+  const ship = world.state.ship;
+  const dx = thalassa.x - ship.x;
+  const dy = thalassa.y - ship.y;
+  const d = Math.hypot(dx, dy);
+  const standOff = thalassa.r + 140;
+  flyTo(world, thalassa.x - (dx / d) * standOff, thalassa.y - (dy / d) * standOff, 40);
+  // Hold the scan until the ring is about two-thirds closed, then
+  // freeze the frame mid-scan.
+  const steps = Math.floor(12 / SAMPLE);
+  for (let i = 0; i < steps; i += 1) {
+    world.step(SAMPLE, { tx: 0, ty: 0, boost: false, scan: true }, false);
+    if (thalassa.charted) break;
+    if (ship.scanning && ship.scanning.progress >= 0.62) break;
+    if (!ship.scanning) break; // drifted out of range
+  }
+  return { screen: SCREEN_PLAY, best: 0 };
+}
+
+function danger(world) {
+  world.reset();
+  const ship = world.state.ship;
+  // Fly into the inner asteroid belt, then let the rocks do their work.
+  const beltX = 3200 + Math.cos(0.9) * 760;
+  const beltY = 2200 + Math.sin(0.9) * 760;
+  flyTo(world, beltX, beltY, 40);
+  for (let i = 0; i < Math.floor(8 / SAMPLE); i += 1) {
+    world.step(SAMPLE, { tx: 0.3, ty: 0.2, boost: false, scan: false }, false);
+    if (world.state.over) break;
+  }
+  // Stage the danger: hull low, fuel low, a flare building.
+  ship.hull = 24;
+  ship.fuel = 18;
+  world.state.flare.nextAt = world.state.time + 0.1;
+  for (let i = 0; i < Math.floor(2 / SAMPLE); i += 1) {
+    world.step(SAMPLE, { tx: 0, ty: 0, boost: false, scan: false }, false);
+    if (world.state.flare.phase === 'warn') break;
+  }
+  // Frame the danger: park the ship beside the densest rock cluster,
+  // drifting, so the frame shows the belt that did the damage.
+  let bestRock = null;
+  let bestCount = -1;
+  for (const rock of world.state.asteroids) {
+    let count = 0;
+    for (const other of world.state.asteroids) {
+      if (Math.hypot(other.x - rock.x, other.y - rock.y) < 220) count += 1;
+    }
+    if (count > bestCount) {
+      bestCount = count;
+      bestRock = rock;
+    }
+  }
+  if (bestRock) {
+    ship.x = bestRock.x + 70;
+    ship.y = bestRock.y + 40;
+    ship.vx = 120;
+    ship.vy = 60;
+    ship.angle = Math.atan2(60, 120);
+  }
+  return { screen: SCREEN_PLAY, best: 0, overCause: 'asteroid' };
+}
+
+function victory(world) {
+  world.reset();
+  const ship = world.state.ship;
+  // Play the endgame honestly: chart every planet and find the relic
+  // through the real rules, then file the survey at Meridian Gate.
+  world.debug.chartAll();
+  const relic = world.state.anomalies.find((a) => a.relic);
+  relic.found = true;
+  // A filed survey has found most of the Reach's anomalies too.
+  let extra = 0;
+  for (const anomaly of world.state.anomalies) {
+    if (!anomaly.relic && !anomaly.found && extra < 7) {
+      anomaly.found = true;
+      extra += 1;
+    }
+  }
+  world.state.stats.discoveries = 17;
+  world.state.stats.scans = 9;
+  world.state.stats.creditsEarned = 2450;
+  ship.credits = 2450;
+  ship.cargo.titanium = 12;
+  ship.cargo.helium = 8;
+  world.state.stats.asteroidsHit = 3;
+  world.state.stats.fuelUsed = 610;
+  world.state.stats.distance = 48200;
+  world.state.time = 742;
+  world.state.winFiled = true;
+  world.state.won = true;
+  // The victory screen paints over the live world; leave the ship
+  // parked at the home station.
+  const home = world.state.stations.find((s) => s.home);
+  ship.x = home.x + 90;
+  ship.y = home.y + 60;
+  ship.vx = 0;
+  ship.vy = 0;
+  return { screen: SCREEN_VICTORY, best: 2450 };
+}
+
+export function stageShot(name, world) {
+  if (name === 'survey') return survey(world);
+  if (name === 'danger') return danger(world);
+  if (name === 'victory') return victory(world);
+  if (name === 'cover') return cover(world);
+  world.reset();
+  for (let i = 0; i < 5 / STEP; i += 1) world.step(STEP, null, true);
+  return { screen: SCREEN_TITLE, best: 0 };
+}

@@ -1,0 +1,690 @@
+// Starfall Frontier — all drawing: the star system, the ship, the HUD,
+// the exploration log, the minimap, and every screen. No images, no
+// assets: every picture is drawn in code on one canvas.
+import { COLORS, FLARE, SHIP, VIEW, WORLD } from './config.js';
+import { ANOMALIES, PLANETS, STAR } from './data.js';
+import { createRandom } from './random.js';
+import { RESOURCES, UPGRADES } from './config.js';
+
+export const SCREEN_TITLE = 'title';
+export const SCREEN_PLAY = 'play';
+export const SCREEN_PAUSED = 'paused';
+export const SCREEN_DOCKED = 'docked';
+export const SCREEN_CONTRACTS = 'contracts';
+export const SCREEN_LOG = 'log';
+export const SCREEN_HELP = 'help';
+export const SCREEN_VICTORY = 'victory';
+export const SCREEN_OVER = 'over';
+
+const LOG_COLORS = { info: '#dfe9f5', discover: '#ffd76a', cargo: '#8dff9e', warn: '#ff6b6b', contract: '#7fe7ff', lore: '#b9a8d8' };
+
+function fmtTime(seconds) {
+  const s = Math.floor(seconds);
+  const m = Math.floor(s / 60);
+  return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function fmtCredits(n) {
+  return `${Math.floor(n).toLocaleString('en-US')} cr`;
+}
+
+export function createRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+  canvas.width = VIEW.width;
+  canvas.height = VIEW.height;
+
+  // The starfield: fixed for a seed, drawn with parallax so the camera
+  // feels like it moves through space.
+  const starRand = createRandom(7);
+  const stars = [];
+  for (let i = 0; i < 260; i += 1) {
+    stars.push({
+      x: starRand.next() * VIEW.width,
+      y: starRand.next() * VIEW.height,
+      depth: 0.15 + starRand.next() * 0.45,
+      size: starRand.next() < 0.85 ? 1 : 2,
+      twinkle: starRand.next() * Math.PI * 2,
+    });
+  }
+
+  function panel(x, y, w, h, alpha) {
+    ctx.fillStyle = `rgba(8, 16, 34, ${alpha ?? 0.82})`;
+    ctx.strokeStyle = COLORS.panelEdge;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function bar(x, y, w, h, frac, color, bg) {
+    ctx.fillStyle = bg || 'rgba(255,255,255,0.12)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 4);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, Math.max(0, w * Math.max(0, Math.min(1, frac))), h, 4);
+    ctx.fill();
+  }
+
+  function text(str, x, y, size, color, align, weight) {
+    ctx.font = `${weight || 'normal'} ${size}px system-ui, sans-serif`;
+    ctx.fillStyle = color || COLORS.text;
+    ctx.textAlign = align || 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(str, x, y);
+  }
+
+  function cameraFor(ship) {
+    const x = Math.max(VIEW.width / 2, Math.min(WORLD.width - VIEW.width / 2, ship.x));
+    const y = Math.max(VIEW.height / 2, Math.min(WORLD.height - VIEW.height / 2, ship.y));
+    return { x: x - VIEW.width / 2, y: y - VIEW.height / 2 };
+  }
+
+  function drawStarfield(cam, time) {
+    ctx.fillStyle = '#04060f';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    for (const star of stars) {
+      const sx = (((star.x - cam.x * star.depth) % VIEW.width) + VIEW.width) % VIEW.width;
+      const sy = (((star.y - cam.y * star.depth) % VIEW.height) + VIEW.height) % VIEW.height;
+      const a = 0.45 + 0.35 * Math.sin(time * 1.5 + star.twinkle);
+      ctx.fillStyle = `rgba(220, 235, 255, ${a.toFixed(2)})`;
+      ctx.fillRect(sx, sy, star.size, star.size);
+    }
+    // A faint nebula wash, fixed in world space.
+    const neb = ctx.createRadialGradient(900, 300, 50, 900, 300, 700);
+    neb.addColorStop(0, 'rgba(90, 60, 140, 0.16)');
+    neb.addColorStop(1, 'rgba(90, 60, 140, 0)');
+    ctx.fillStyle = neb;
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  }
+
+  function drawSun(cam, state, time) {
+    const sx = STAR.x - cam.x;
+    const sy = STAR.y - cam.y;
+    const flare = state.flare.phase !== 'idle';
+    const pulse = flare ? 1 + 0.12 * Math.sin(time * 9) : 1;
+    const glow = ctx.createRadialGradient(sx, sy, 10, sx, sy, STAR.r * 2.4 * pulse);
+    glow.addColorStop(0, flare ? 'rgba(255, 190, 90, 0.95)' : 'rgba(255, 220, 130, 0.9)');
+    glow.addColorStop(0.35, 'rgba(255, 160, 60, 0.35)');
+    glow.addColorStop(1, 'rgba(255, 140, 40, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(sx, sy, STAR.r * 2.4 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    const body = ctx.createRadialGradient(sx - 20, sy - 20, 10, sx, sy, STAR.r);
+    body.addColorStop(0, '#fff6c9');
+    body.addColorStop(0.6, '#ffd76a');
+    body.addColorStop(1, '#ff9a3c');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(sx, sy, STAR.r, 0, Math.PI * 2);
+    ctx.fill();
+    text(STAR.name, sx, sy + STAR.r + 18, 13, '#ffd76a', 'center', 'bold');
+  }
+
+  function drawOrbitRings(cam) {
+    ctx.strokeStyle = 'rgba(140, 170, 220, 0.13)';
+    ctx.lineWidth = 1;
+    for (const planet of PLANETS) {
+      ctx.beginPath();
+      ctx.arc(STAR.x - cam.x, STAR.y - cam.y, planet.orbit, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function drawPlanet(cam, planet) {
+    const x = planet.x - cam.x;
+    const y = planet.y - cam.y;
+    if (x < -160 || x > VIEW.width + 160 || y < -160 || y > VIEW.height + 160) return;
+    const grad = ctx.createRadialGradient(x - planet.r * 0.35, y - planet.r * 0.35, planet.r * 0.1, x, y, planet.r);
+    grad.addColorStop(0, planet.colors[2]);
+    grad.addColorStop(0.55, planet.colors[0]);
+    grad.addColorStop(1, planet.colors[1]);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, planet.r, 0, Math.PI * 2);
+    ctx.fill();
+    // Atmosphere glow.
+    ctx.strokeStyle = planet.colors[2] + '55';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, planet.r + 3, 0, Math.PI * 2);
+    ctx.stroke();
+    // Surface bands for the gas giant, craters for the rock worlds.
+    if (planet.id === 'zephyr') {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = 5;
+      for (const off of [-planet.r * 0.5, 0, planet.r * 0.5]) {
+        ctx.beginPath();
+        ctx.ellipse(x, y + off, planet.r * 0.92, planet.r * 0.16, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    if (planet.id === 'halo') {
+      ctx.strokeStyle = 'rgba(200, 170, 230, 0.55)';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(x, y, planet.r * 1.7, planet.r * 0.42, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(200, 170, 230, 0.3)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(x, y, planet.r * 1.95, planet.r * 0.5, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const labelColor = planet.charted ? COLORS.gold : COLORS.text;
+    text(planet.charted ? `✓ ${planet.name}` : planet.name, x, y - planet.r - 16, 13, labelColor, 'center', 'bold');
+    if (!planet.charted) text('UNSCANNED', x, y - planet.r - 2, 10, COLORS.dim, 'center');
+  }
+
+  function drawStation(cam, station) {
+    const x = station.x - cam.x;
+    const y = station.y - cam.y;
+    if (x < -120 || x > VIEW.width + 120 || y < -120 || y > VIEW.height + 120) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(stateTime * 0.2);
+    ctx.strokeStyle = '#7fe7ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-34, 0);
+    ctx.lineTo(34, 0);
+    ctx.moveTo(0, -34);
+    ctx.lineTo(0, 34);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#0a2036';
+    ctx.beginPath();
+    ctx.arc(x, y, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#7fe7ff';
+    ctx.stroke();
+    text(`▣ ${station.name}`, x, y - 46, 13, '#7fe7ff', 'center', 'bold');
+  }
+
+  function drawAnomaly(cam, anomaly) {
+    const x = anomaly.x - cam.x;
+    const y = anomaly.y - cam.y;
+    if (x < -80 || x > VIEW.width + 80 || y < -80 || y > VIEW.height + 80) return;
+    const pulse = 1 + 0.15 * Math.sin(stateTime * 3 + anomaly.orbit);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = anomaly.found ? 'rgba(185, 168, 216, 0.9)' : `rgba(157, 120, 255, ${0.55 + 0.25 * Math.sin(stateTime * 3)})`;
+    const s = 9 * pulse;
+    ctx.fillRect(-s, -s, s * 2, s * 2);
+    ctx.restore();
+    text(anomaly.found ? anomaly.name : '? anomaly', x, y - 22, 11, anomaly.found ? '#b9a8d8' : '#9d78ff', 'center');
+  }
+
+  function drawAsteroids(cam, state) {
+    ctx.fillStyle = '#8a8f98';
+    for (const rock of state.asteroids) {
+      const x = rock.x - cam.x;
+      const y = rock.y - cam.y;
+      if (x < -60 || x > VIEW.width + 60 || y < -60 || y > VIEW.height + 60) continue;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rock.rot);
+      ctx.beginPath();
+      for (let i = 0; i < rock.verts.length; i += 1) {
+        const a = (i / rock.verts.length) * Math.PI * 2;
+        const r = rock.r * rock.verts[i];
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#7d838d';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawShip(cam, state, time) {
+    const ship = state.ship;
+    const x = ship.x - cam.x;
+    const y = ship.y - cam.y;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ship.angle + Math.PI / 2);
+    // Engine flame while thrusting.
+    if (ship.thrusting) {
+      const flick = 14 + Math.sin(time * 40) * 5 + (ship.boosting ? 12 : 0);
+      const flame = ctx.createLinearGradient(0, 10, 0, 10 + flick + 14);
+      flame.addColorStop(0, '#ffe9a8');
+      flame.addColorStop(0.5, '#ff9a3c');
+      flame.addColorStop(1, 'rgba(255, 90, 40, 0)');
+      ctx.fillStyle = flame;
+      ctx.beginPath();
+      ctx.moveTo(-6, 10);
+      ctx.lineTo(0, 10 + flick + 12);
+      ctx.lineTo(6, 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Hull: a survey vessel, cyan with a gold stripe.
+    ctx.fillStyle = '#7fe7ff';
+    ctx.beginPath();
+    ctx.moveTo(0, -18);
+    ctx.lineTo(11, 10);
+    ctx.lineTo(5, 14);
+    ctx.lineTo(-5, 14);
+    ctx.lineTo(-11, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffd76a';
+    ctx.fillRect(-5, -2, 10, 3);
+    ctx.fillStyle = '#0a2036';
+    ctx.beginPath();
+    ctx.arc(0, -6, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // Shield shimmer while invulnerable.
+    if (ship.invuln > 0) {
+      ctx.strokeStyle = `rgba(127, 231, 255, ${(ship.invuln % 0.3 > 0.15 ? 0.7 : 0.25).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, SHIP.radius + 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // Scan ring over the target.
+    if (ship.scanning) {
+      const t = ship.scanning.target;
+      const tx = t.x - cam.x;
+      const ty = t.y - cam.y;
+      ctx.strokeStyle = 'rgba(255, 215, 106, 0.9)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(tx, ty, (t.r || 20) + 18, -Math.PI / 2, -Math.PI / 2 + ship.scanning.progress * Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 215, 106, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(tx, ty, (t.r || 20) + 18, 0, Math.PI * 2);
+      ctx.stroke();
+      text(`SCANNING ${Math.floor(ship.scanning.progress * 100)}%`, tx, ty - (t.r || 20) - 30, 13, COLORS.gold, 'center', 'bold');
+      ctx.strokeStyle = 'rgba(255, 215, 106, 0.5)';
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Autopilot marker.
+    if (state.navTarget) {
+      const nx = state.navTarget.x - cam.x;
+      const ny = state.navTarget.y - cam.y;
+      ctx.strokeStyle = 'rgba(127, 231, 255, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.save();
+      ctx.translate(nx, ny);
+      ctx.rotate(Math.PI / 4);
+      ctx.strokeRect(-8, -8, 16, 16);
+      ctx.restore();
+      text(state.navTarget.label, nx, ny - 20, 11, '#7fe7ff', 'center');
+    }
+  }
+
+  let stateTime = 0;
+
+  function drawWorld(state, cam, time) {
+    stateTime = time;
+    drawStarfield(cam, time);
+    drawOrbitRings(cam);
+    drawSun(cam, state, time);
+    for (const planet of state.planets) drawPlanet(cam, planet);
+    for (const station of state.stations) drawStation(cam, station);
+    for (const anomaly of state.anomalies) drawAnomaly(cam, anomaly);
+    drawAsteroids(cam, state);
+    drawShip(cam, state, time);
+  }
+
+  function drawHUD(state, ui) {
+    const ship = state.ship;
+    panel(12, 12, 740, 64, 0.82);
+    text(`◈ ${fmtCredits(ship.credits)}`, 26, 30, 17, COLORS.gold, 'left', 'bold');
+    const charted = state.planets.filter((p) => p.charted).length;
+    const contractsDone = state.contracts.filter((c) => c.done).length;
+    text(`Planets ${charted}/9   Contracts ${contractsDone}/8`, 26, 54, 13, COLORS.text);
+    // Cargo line: totals per resource.
+    const cargoBits = [];
+    for (const key of Object.keys(RESOURCES)) {
+      const qty = Math.floor(ship.cargo[key]);
+      if (qty > 0) cargoBits.push(`${RESOURCES[key].short} ${qty}`);
+    }
+    text(`Cargo ${Math.floor(ui.cargoUsed)}/${ui.cargoMax}  ${cargoBits.join(' · ') || 'empty'}`, 200, 30, 13, COLORS.text);
+    text(`Time ${fmtTime(state.time)}`, 200, 54, 13, COLORS.dim);
+    // Fuel and hull bars.
+    text('FUEL', 530, 30, 12, COLORS.dim);
+    bar(580, 22, 130, 14, ship.fuel / ui.maxFuel, ship.fuel < 20 ? COLORS.red : '#7fe7ff');
+    text('HULL', 530, 56, 12, COLORS.dim);
+    bar(580, 48, 130, 14, ship.hull / SHIP.hullMax, ship.hull < 30 ? COLORS.red : '#8dff9e');
+    text(`${Math.floor(ship.fuel)}`, 716, 30, 12, COLORS.text);
+    text(`${Math.floor(ship.hull)}`, 716, 56, 12, COLORS.text);
+    // Speed, top-right.
+    const speed = Math.hypot(ship.vx, ship.vy);
+    text(`${Math.floor(speed)} u/s${ship.boosting ? '  BOOST' : ''}${ship.scooping ? '  SCOOPING' : ''}`, VIEW.width - 250, 30, 14, ship.boosting ? COLORS.amber : COLORS.text, 'right', 'bold');
+    text(ui.muted ? 'M: sound off' : 'M: sound on', VIEW.width - 250, 54, 12, COLORS.dim, 'right');
+  }
+
+  function drawLogPanel(state) {
+    const entries = state.log.slice(0, 6);
+    if (entries.length === 0) return;
+    panel(12, VIEW.height - 34 - entries.length * 20 - 12, 560, entries.length * 20 + 34);
+    text('— EXPLORATION LOG —', 26, VIEW.height - 34 - entries.length * 20 + 2, 12, COLORS.dim, 'left', 'bold');
+    entries.forEach((entry, i) => {
+      text(`[${fmtTime(entry.t)}] ${entry.text}`, 26, VIEW.height - 34 - entries.length * 20 + 24 + i * 20, 13, LOG_COLORS[entry.kind] || COLORS.text);
+    });
+  }
+
+  function drawMinimap(state, cam) {
+    const mw = 220;
+    const mh = 150;
+    const mx = VIEW.width - mw - 12;
+    const my = VIEW.height - mh - 12;
+    panel(mx, my, mw, mh, 0.82);
+    const sx = mw / WORLD.width;
+    const sy = mh / WORLD.height;
+    ctx.fillStyle = '#ffd76a';
+    ctx.beginPath();
+    ctx.arc(mx + STAR.x * sx, my + STAR.y * sy, 4, 0, Math.PI * 2);
+    ctx.fill();
+    for (const planet of state.planets) {
+      ctx.fillStyle = planet.charted ? COLORS.gold : '#8fa8c4';
+      ctx.beginPath();
+      ctx.arc(mx + planet.x * sx, my + planet.y * sy, planet.charted ? 4 : 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const station of state.stations) {
+      ctx.fillStyle = '#7fe7ff';
+      ctx.fillRect(mx + station.x * sx - 3, my + station.y * sy - 3, 6, 6);
+    }
+    for (const anomaly of state.anomalies) {
+      if (!anomaly.found) continue;
+      ctx.fillStyle = '#b9a8d8';
+      ctx.beginPath();
+      ctx.arc(mx + anomaly.x * sx, my + anomaly.y * sy, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // The ship.
+    const ship = state.ship;
+    ctx.fillStyle = '#ffffff';
+    ctx.save();
+    ctx.translate(mx + ship.x * sx, my + ship.y * sy);
+    ctx.rotate(ship.angle + Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(4, 5);
+    ctx.lineTo(-4, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    // Camera view rectangle.
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(mx + cam.x * sx, my + cam.y * sy, VIEW.width * sx, VIEW.height * sy);
+    text('VELA REACH', mx + 8, my + 12, 10, COLORS.dim, 'left', 'bold');
+  }
+
+  function drawHint(state, ui) {
+    const ship = state.ship;
+    let hint = null;
+    if (state.flare.phase === 'warn') hint = '⚠ SOLAR FLARE INCOMING — keep clear of Vela Prime!';
+    else if (state.flare.phase === 'active') hint = '⚠ SOLAR FLARE — too close to the star burns the hull!';
+    else if (state.won && !state.winFiled) hint = '★ Grand Survey complete — dock at Meridian Gate to file it!';
+    else if (state.dockedAt) hint = '';
+    else {
+      const station = ui.nearStation;
+      if (station) hint = `Press E to dock at ${station.name}`;
+      else if (ship.scanning) hint = `Scanning ${ship.scanning.target.name}… keep holding SPACE`;
+      else if (ui.nearScan) hint = `Hold SPACE to scan ${ui.nearScan.target.name}`;
+      else if (ui.nearAnomaly) hint = `Hold SPACE to investigate the anomaly`;
+    }
+    if (hint) {
+      const w = ctx.measureText(hint).width;
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      const tw = ctx.measureText(hint).width;
+      panel(VIEW.width / 2 - tw / 2 - 16, 92, tw + 32, 32, 0.82);
+      text(hint, VIEW.width / 2, 108, 15, hint.startsWith('⚠') ? COLORS.red : hint.startsWith('★') ? COLORS.gold : COLORS.text, 'center', 'bold');
+    }
+    if (ui.toast && ui.toast.until > state.time) {
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      const tw = ctx.measureText(ui.toast.text).width;
+      panel(VIEW.width / 2 - tw / 2 - 16, 132, tw + 32, 34, 0.9);
+      text(ui.toast.text, VIEW.width / 2, 149, 16, COLORS.gold, 'center', 'bold');
+    }
+    if (state.time < 12 && !state.dockedAt) {
+      text('WASD / arrows: thrust · SHIFT: boost · SPACE: scan · E: dock · C: contracts · L: log · H: help', VIEW.width / 2, VIEW.height - 176, 13, COLORS.dim, 'center');
+    }
+  }
+
+  function drawTitle(state, ui) {
+    ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    text('STARFALL FRONTIER', VIEW.width / 2, 150, 64, '#dfe9f5', 'center', 'bold');
+    text('A survey ship. Nine worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
+    text('Chart every planet of the Vela Reach, find the Starfall Relic,', VIEW.width / 2, 250, 16, COLORS.text, 'center');
+    text('and file the survey at Meridian Gate — before your fuel runs out.', VIEW.width / 2, 274, 16, COLORS.text, 'center');
+    panel(VIEW.width / 2 - 330, 310, 660, 190, 0.85);
+    text('THE VELA REACH — 9 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
+    const names = state.planets.map((p) => p.name);
+    text(names.slice(0, 5).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
+    text(names.slice(5).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
+    text('12 anomaly sites  ·  3 stations  ·  8 contracts  ·  6 ship upgrades', VIEW.width / 2, 424, 14, COLORS.text, 'center');
+    text('Asteroid belts and solar flares guard the good survey sites.', VIEW.width / 2, 450, 13, COLORS.dim, 'center');
+    text('WASD / ARROWS thrust      SHIFT boost      SPACE hold to scan', VIEW.width / 2, 478, 14, COLORS.text, 'center');
+    text('E dock      CLICK map: autopilot      C contracts      L log      H help', VIEW.width / 2, 502, 14, COLORS.text, 'center');
+    if (ui.best > 0) text(`Best survey: ${fmtCredits(ui.best)} earned`, VIEW.width / 2, 540, 14, COLORS.gold, 'center');
+    const pulse = 0.6 + 0.4 * Math.sin(ui.time * 4);
+    ctx.globalAlpha = pulse;
+    text('— ENTER or CLICK to launch —', VIEW.width / 2, 590, 20, '#ffffff', 'center', 'bold');
+    ctx.globalAlpha = 1;
+  }
+
+  function drawPaused(state) {
+    ctx.fillStyle = 'rgba(3, 5, 12, 0.6)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    text('PAUSED', VIEW.width / 2, 360, 48, '#ffffff', 'center', 'bold');
+    text('P or ESC to resume · R to restart the survey', VIEW.width / 2, 420, 16, COLORS.text, 'center');
+  }
+
+  function dockButtons(state, ui) {
+    const ship = state.ship;
+    const station = state.stations.find((s) => s.id === state.dockedAt);
+    const buttons = [];
+    const bx = VIEW.width / 2 - 300;
+    let y = 300;
+    const fuelMissing = ui.maxFuel - ship.fuel;
+    const fuelCost = Math.ceil(fuelMissing / 2) * 1;
+    buttons.push({ id: 'refuel', x: bx, y, w: 290, h: 40, label: `Refuel — ${fuelCost} cr`, disabled: fuelMissing <= 0.01 || ship.credits < 1 });
+    buttons.push({ id: 'repair', x: bx + 310, y, w: 290, h: 40, label: `Repair hull — ${Math.ceil((100 - ship.hull) * 2)} cr`, disabled: ship.hull >= 100 || ship.credits < 2 });
+    y += 54;
+    const cargoValue = Object.keys(RESOURCES).reduce((sum, k) => sum + Math.floor(ship.cargo[k]) * RESOURCES[k].price, 0);
+    buttons.push({ id: 'sell', x: bx, y, w: 290, h: 40, label: `Sell all cargo — ${cargoValue} cr`, disabled: cargoValue <= 0 });
+    buttons.push({ id: 'undock', x: bx + 310, y, w: 290, h: 40, label: 'Undock (E)', disabled: false });
+    y += 64;
+    for (const upgrade of UPGRADES) {
+      const level = state.upgrades[upgrade.id];
+      const maxed = level >= upgrade.costs.length;
+      const cost = maxed ? 0 : upgrade.costs[level];
+      buttons.push({
+        id: `upgrade:${upgrade.id}`, x: bx, y, w: 600, h: 34,
+        label: `${upgrade.name}  ${'●'.repeat(level)}${'○'.repeat(3 - level)}  —  ${upgrade.desc}  ${maxed ? 'MAX' : `next ${cost} cr`}`,
+        disabled: maxed || ship.credits < cost,
+      });
+      y += 40;
+    }
+    return { station, buttons };
+  }
+
+  function drawDocked(state, ui) {
+    ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    const { station, buttons } = dockButtons(state, ui);
+    panel(VIEW.width / 2 - 320, 120, 640, 560, 0.92);
+    text(`▣ ${station.name}`, VIEW.width / 2, 152, 28, '#7fe7ff', 'center', 'bold');
+    text(station.blurb, VIEW.width / 2, 184, 14, COLORS.dim, 'center');
+    text(`Credits ${fmtCredits(state.ship.credits)}   ·   Cargo ${Math.floor(ui.cargoUsed)}/${ui.cargoMax}   ·   Fuel ${Math.floor(state.ship.fuel)}/${ui.maxFuel}   ·   Hull ${Math.floor(state.ship.hull)}/100`, VIEW.width / 2, 214, 14, COLORS.text, 'center');
+    // Contracts progress line.
+    const done = state.contracts.filter((c) => c.done).length;
+    text(`Contracts ${done}/8 done — press C for the full list`, VIEW.width / 2, 264, 13, COLORS.text, 'center');
+    for (const button of buttons) {
+      ctx.fillStyle = button.disabled ? 'rgba(255,255,255,0.06)' : 'rgba(127, 231, 255, 0.14)';
+      ctx.strokeStyle = button.disabled ? 'rgba(255,255,255,0.15)' : '#2a4a72';
+      ctx.beginPath();
+      ctx.roundRect(button.x, button.y, button.w, button.h, 6);
+      ctx.fill();
+      ctx.stroke();
+      text(button.label, button.x + button.w / 2, button.y + button.h / 2 + 1, button.id.startsWith('upgrade:') ? 13 : 15, button.disabled ? COLORS.dim : COLORS.text, 'center', button.id.startsWith('upgrade:') ? 'normal' : 'bold');
+    }
+    text('Click a button, or press E to undock', VIEW.width / 2, 652, 13, COLORS.dim, 'center');
+  }
+
+  function drawContracts(state) {
+    ctx.fillStyle = 'rgba(3, 5, 12, 0.6)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    panel(VIEW.width / 2 - 320, 130, 640, 480, 0.94);
+    text('CONTRACTS', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
+    text('Stations pay on the scan, on docking with the cargo, or on the find.', VIEW.width / 2, 194, 13, COLORS.dim, 'center');
+    state.contracts.forEach((contract, i) => {
+      const y = 226 + i * 42;
+      text(contract.done ? '✓' : '○', VIEW.width / 2 - 290, y, 18, contract.done ? COLORS.green : COLORS.dim, 'center', 'bold');
+      text(contract.name, VIEW.width / 2 - 260, y, 15, contract.done ? COLORS.dim : COLORS.text, 'left', 'bold');
+      text(contract.desc, VIEW.width / 2 - 60, y, 13, COLORS.dim, 'left');
+      text(`${contract.reward} cr`, VIEW.width / 2 + 290, y, 14, contract.done ? COLORS.dim : COLORS.gold, 'right', 'bold');
+    });
+    text('C or ESC to close', VIEW.width / 2, 580, 13, COLORS.dim, 'center');
+  }
+
+  function drawLog(state) {
+    ctx.fillStyle = 'rgba(3, 5, 12, 0.6)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    panel(VIEW.width / 2 - 360, 90, 720, 620, 0.94);
+    text('EXPLORATION LOG', VIEW.width / 2, 124, 26, COLORS.gold, 'center', 'bold');
+    const entries = state.log.slice(0, 26);
+    entries.forEach((entry, i) => {
+      text(`[${fmtTime(entry.t)}] ${entry.text}`, VIEW.width / 2 - 340, 156 + i * 20, 13, LOG_COLORS[entry.kind] || COLORS.text);
+    });
+    if (entries.length === 0) text('Nothing found yet. Fly out and scan something.', VIEW.width / 2, 160, 14, COLORS.dim, 'center');
+    text('L or ESC to close', VIEW.width / 2, 682, 13, COLORS.dim, 'center');
+  }
+
+  function drawHelp() {
+    ctx.fillStyle = 'rgba(3, 5, 12, 0.6)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    panel(VIEW.width / 2 - 320, 130, 640, 480, 0.94);
+    text('HOW TO EXPLORE', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
+    const lines = [
+      ['Goal', 'Chart all 9 planets, find the Starfall Relic, dock at Meridian Gate.'],
+      ['Fly', 'WASD or arrows thrust. SHIFT boosts (drinks fuel). Click the map to autopilot.'],
+      ['Scan', 'Fly within range of a planet or anomaly and hold SPACE until the ring closes.'],
+      ['Fuel', 'Thrust and boost burn fuel. Refuel at stations — or scoop helium-3 near Zephyr.'],
+      ['Cargo', 'Scans pay in resources. Sell them at any station; some contracts want them aboard.'],
+      ['Hazards', 'Asteroids dent the hull. Solar flares burn ships near the star. Dock to repair.'],
+      ['Upgrades', 'Dock, then buy engines, scanners, cargo, shields, tanks and scoops.'],
+      ['Keys', 'P pause · M mute · C contracts · L log · H help · R restart · E dock/undock'],
+    ];
+    lines.forEach(([head, body], i) => {
+      const y = 210 + i * 42;
+      text(head, VIEW.width / 2 - 290, y, 15, COLORS.cyan, 'left', 'bold');
+      text(body, VIEW.width / 2 - 190, y, 13, COLORS.text, 'left');
+    });
+    text('H or ESC to close', VIEW.width / 2, 580, 13, COLORS.dim, 'center');
+  }
+
+  function drawStats(state, ui, y0) {
+    const stats = state.stats;
+    const charted = state.planets.filter((p) => p.charted).length;
+    const found = state.anomalies.filter((a) => a.found).length;
+    const rows = [
+      `Planets charted  ${charted} / 9`,
+      `Anomalies found  ${found} / 12`,
+      `Discoveries  ${stats.discoveries}`,
+      `Contracts done  ${state.contracts.filter((c) => c.done).length} / 8`,
+      `Credits earned  ${fmtCredits(stats.creditsEarned)}`,
+      `Scans completed  ${stats.scans}`,
+      `Asteroid strikes  ${stats.asteroidsHit}`,
+      `Fuel burned  ${Math.floor(stats.fuelUsed)}`,
+      `Distance flown  ${Math.floor(stats.distance).toLocaleString('en-US')} u`,
+      `Mission time  ${fmtTime(state.time)}`,
+    ];
+    rows.forEach((row, i) => {
+      text(row, VIEW.width / 2, y0 + i * 28, 15, COLORS.text, 'center');
+    });
+    return y0 + rows.length * 28;
+  }
+
+  function drawVictory(state, ui) {
+    ctx.fillStyle = 'rgba(3, 5, 12, 0.62)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    text('★ GRAND SURVEY FILED ★', VIEW.width / 2, 120, 44, COLORS.gold, 'center', 'bold');
+    text('Every world charted. The Starfall Relic aboard. The Vela Reach is yours.', VIEW.width / 2, 170, 17, COLORS.text, 'center');
+    const yEnd = drawStats(state, ui, 220);
+    if (state.stats.creditsEarned > ui.best) text(`New best survey: ${fmtCredits(state.stats.creditsEarned)} earned!`, VIEW.width / 2, yEnd + 16, 16, COLORS.gold, 'center', 'bold');
+    else text(`Best survey: ${fmtCredits(ui.best)} earned`, VIEW.width / 2, yEnd + 16, 15, COLORS.dim, 'center');
+    const pulse = 0.6 + 0.4 * Math.sin(ui.time * 4);
+    ctx.globalAlpha = pulse;
+    text('— R to survey again —', VIEW.width / 2, yEnd + 64, 18, '#ffffff', 'center', 'bold');
+    ctx.globalAlpha = 1;
+  }
+
+  function drawOver(state, ui) {
+    ctx.fillStyle = 'rgba(12, 3, 5, 0.62)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    text('SHIP LOST', VIEW.width / 2, 150, 48, COLORS.red, 'center', 'bold');
+    text(ui.overCause === 'flare' ? 'The solar flare caught you too close to Vela Prime.' : 'An asteroid tore the hull apart.', VIEW.width / 2, 205, 16, COLORS.text, 'center');
+    const yEnd = drawStats(state, ui, 250);
+    text(`Best survey: ${fmtCredits(ui.best)} earned`, VIEW.width / 2, yEnd + 16, 15, COLORS.dim, 'center');
+    const pulse = 0.6 + 0.4 * Math.sin(ui.time * 4);
+    ctx.globalAlpha = pulse;
+    text('— R or ENTER to launch again —', VIEW.width / 2, yEnd + 64, 18, '#ffffff', 'center', 'bold');
+    ctx.globalAlpha = 1;
+  }
+
+  return {
+    draw(state, screen, ui) {
+      const cam = cameraFor(state.ship);
+      const time = ui.time;
+      drawWorld(state, cam, time);
+      if (screen === SCREEN_TITLE) {
+        drawTitle(state, ui);
+        return;
+      }
+      drawHUD(state, ui);
+      drawLogPanel(state);
+      drawMinimap(state, cam);
+      drawHint(state, ui);
+      if (screen === SCREEN_PAUSED) drawPaused(state);
+      else if (screen === SCREEN_DOCKED) drawDocked(state, ui);
+      else if (screen === SCREEN_CONTRACTS) drawContracts(state);
+      else if (screen === SCREEN_LOG) drawLog(state);
+      else if (screen === SCREEN_HELP) drawHelp();
+      else if (screen === SCREEN_VICTORY) drawVictory(state, ui);
+      else if (screen === SCREEN_OVER) drawOver(state, ui);
+      // A red edge glow while a flare burns or warns.
+      if (state.flare.phase !== 'idle' && screen === SCREEN_PLAY) {
+        const a = state.flare.phase === 'warn' ? 0.12 + 0.06 * Math.sin(time * 6) : 0.22;
+        ctx.strokeStyle = `rgba(255, 90, 40, ${a.toFixed(2)})`;
+        ctx.lineWidth = 14;
+        ctx.strokeRect(7, 7, VIEW.width - 14, VIEW.height - 14);
+      }
+    },
+    // The clickable buttons of the docked screen, in screen space, for
+    // main.js to dispatch clicks against.
+    dockButtons(state, ui) {
+      return dockButtons(state, ui).buttons;
+    },
+    cameraFor(state) {
+      return cameraFor(state.ship);
+    },
+  };
+}
