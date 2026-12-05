@@ -130,8 +130,13 @@ export function createRenderer(canvas) {
   }
 
   // True when a centred world label at (x, y) would sit behind the HUD,
-  // the minimap, the log panel, an overlay title band or a full-screen
-  // panel. The caller skips drawing it instead. A label that is half
+  // the minimap, the log panel, an overlay title band, a full-screen
+  // panel, or the hint or toast banner. The caller skips drawing it
+  // instead. (The banners were the hole until v11: the paused-scan hint
+  // in the survey shot sat over the lower edge of the "Vela Prime"
+  // label, because labelHidden did not know about hintRect — the same
+  // ghost-through a panel that the v3/v4 fixes closed everywhere else.)
+  // A label that is half
   // or more off the screen is also hidden: it is unreadable clutter,
   // not information ("Monolith of Kess" sat half off the left edge of
   // the victory shot in v4).
@@ -147,6 +152,8 @@ export function createRenderer(canvas) {
     if (logRect && rectsOverlap(rect, logRect)) return true;
     if (titleRect && rectsOverlap(rect, titleRect)) return true;
     if (panelRect && rectsOverlap(rect, panelRect)) return true;
+    if (hintRect && rectsOverlap(rect, hintRect)) return true;
+    if (toastRect && rectsOverlap(rect, toastRect)) return true;
     return false;
   }
 
@@ -164,8 +171,8 @@ export function createRenderer(canvas) {
   // and cross are drawn on the world, the banner and the log panel are
   // drawn over it afterwards, and the glyph shows through (the station
   // crosshair sat behind the flare banner in the v5 danger shot). The
-  // check covers every rect labelHidden covers, plus the hint and
-  // toast banners, which labelHidden does not know about.
+  // check covers every rect labelHidden covers, including the hint and
+  // toast banners since v11.
   function glyphHidden(x, y, r) {
     const rect = { x: x - r - 4, y: y - r - 4, w: (r + 4) * 2, h: (r + 4) * 2 };
     if (rectsOverlap(rect, LABEL_HUD_RECT)) return true;
