@@ -28,6 +28,50 @@ async function waitFor(page, fn, timeoutMs, label) {
   }
 }
 
+// scanTargetWithRetry: park the ship (park is a Node-side async function
+// that reads current positions and teleports), hold Space until the
+// TARGET planet is charted, retrying up to 3 times. Two things can go
+// wrong that a plain waitFor cannot survive: a belt rock on the parking
+// spot knocks the ship out of scan range (the scan then never completes
+// — v8 fails 7f the same way at game time ~46 and passes it at ~15, so
+// it is timing, not a game bug), and the knock can push the ship toward
+// a nearer world that gets charted instead (run 5: Tethys answered 7f,
+// coral +8 / ice +12 are Tethys's yields, not Nereid's). The wait
+// watches the TARGET planet, not the charted count, and aborts the
+// attempt as soon as any other planet charts. Before each attempt the
+// hold is emptied (setup), so a wrong-planet grant from a failed
+// attempt never pollutes the successful attempt's cargo. Returns
+// { ok, attempt, before, after } for the successful attempt (cargo
+// snapshots), or { ok: false } — the caller's chart check then fails
+// cleanly instead of crashing the run.
+async function scanTargetWithRetry(page, g, park, targetId, setup) {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    if (setup) await setup();
+    const before = await g(() => ({ ...window.__game.ship.cargo }));
+    const count0 = await g(() => window.__game.charted);
+    await park();
+    await page.keyboard.down('Space');
+    let status = 'none';
+    const start = Date.now();
+    for (;;) {
+      status = await g(({ id, count }) => {
+        if (window.__game.debug.planet(id).charted) return 'target';
+        if (window.__game.charted > count) return 'other';
+        return 'none';
+      }, { id: targetId, count: count0 });
+      if (status !== 'none') break;
+      if (Date.now() - start > 8000) break;
+      await sleep(120);
+    }
+    await page.keyboard.up('Space');
+    if (status === 'target') {
+      const after = await g(() => ({ ...window.__game.ship.cargo }));
+      return { ok: true, attempt, before, after };
+    }
+  }
+  return { ok: false, attempt: 0, before: null, after: null };
+}
+
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1148/chrome-linux/chrome',
@@ -146,24 +190,29 @@ async function main() {
   check('scan finds the anomaly', true);
 
   // 7b. Scanning the new world Pyre charts it and yields platinum.
-  const pyre = await g(() => { const p = window.__game.debug.planet('pyre'); return { x: p.x, y: p.y, r: p.r }; });
-  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: pyre.x, y: pyre.y });
-  await page.keyboard.down('Space');
-  await waitFor(page, () => window.__game.charted >= 2, 8000, 'pyre charted');
-  await page.keyboard.up('Space');
-  const platinum = await g(() => window.__game.ship.cargo.platinum);
-  check('scan charts Pyre', (await g(() => window.__game.debug.planet('pyre').charted)) === true);
+  // Pyre rides inside belt 1, so its parking can hold a rock: retry
+  // if the scan is knocked out of range or charts the wrong world
+  // (see scanTargetWithRetry).
+  const pyreRes = await scanTargetWithRetry(page, g, async () => {
+    const pyre = await g(() => { const p = window.__game.debug.planet('pyre'); return { x: p.x, y: p.y }; });
+    await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: pyre.x, y: pyre.y });
+  }, 'pyre', null);
+  const platinum = pyreRes.after ? pyreRes.after.platinum : 0;
+  check('scan charts Pyre', pyreRes.ok && (await g(() => window.__game.debug.planet('pyre').charted)) === true);
   check('Pyre survey yields platinum', platinum > 0, `platinum ${platinum}`);
 
   // 7c. Scanning the new far world Vesper charts it and yields relics.
-  const vesper = await g(() => { const p = window.__game.debug.planet('vesper'); return { x: p.x, y: p.y, r: p.r }; });
-  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: vesper.x, y: vesper.y });
-  await page.keyboard.down('Space');
-  await waitFor(page, () => window.__game.charted >= 3, 8000, 'vesper charted');
-  await page.keyboard.up('Space');
-  const relics = await g(() => window.__game.ship.cargo.relic);
-  check('scan charts Vesper', (await g(() => window.__game.debug.planet('vesper').charted)) === true);
-  check('Vesper survey yields relics', relics > 0, `relics ${relics}`);
+  // The wait watches Vesper itself, not the charted count: an earlier
+  // scan's retry can chart an extra world, which would satisfy a count
+  // wait without charting Vesper (see scanTargetWithRetry). The relic
+  // assertion is the scan's own delta, not the cumulative cargo.
+  const vesperRes = await scanTargetWithRetry(page, g, async () => {
+    const vesper = await g(() => { const p = window.__game.debug.planet('vesper'); return { x: p.x, y: p.y }; });
+    await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: vesper.x, y: vesper.y });
+  }, 'vesper', null);
+  const relics = vesperRes.after ? vesperRes.after.relic - vesperRes.before.relic : 0;
+  check('scan charts Vesper', vesperRes.ok && (await g(() => window.__game.debug.planet('vesper').charted)) === true);
+  check('Vesper survey yields relics', relics > 0, `relics +${relics}`);
 
   // 7d. Scanning the new far world Nocturne charts it and yields relics
   // and helium. It is the farthest orbit the world allows (2200): the
@@ -174,22 +223,24 @@ async function main() {
   // the bottom of its orbit — the scan then charted Umbra, not
   // Nocturne (relics 4, helium 0, Nocturne uncharted). From the far
   // side Nocturne is nearer than its moon, so the scan targets it.
-  const nocturne = await g(() => {
-    const p = window.__game.debug.planet('nocturne');
-    const u = window.__game.debug.planet('umbra');
-    return { nx: p.x, ny: p.y, ux: u.x, uy: u.y };
-  });
-  const odx = nocturne.nx - nocturne.ux;
-  const ody = nocturne.ny - nocturne.uy;
-  const od = Math.hypot(odx, ody);
-  await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: nocturne.nx + (odx / od) * 120, y: nocturne.ny + (ody / od) * 120 });
-  await page.keyboard.down('Space');
-  await waitFor(page, () => window.__game.charted >= 4, 8000, 'nocturne charted');
-  await page.keyboard.up('Space');
-  const relics2 = await g(() => window.__game.ship.cargo.relic);
-  const heliumN = await g(() => window.__game.ship.cargo.helium);
-  check('scan charts Nocturne', (await g(() => window.__game.debug.planet('nocturne').charted)) === true);
-  check('Nocturne survey yields relics and helium', relics2 >= 4 && heliumN > 0, `relics ${relics2}, helium ${heliumN}`);
+  // The wait watches Nocturne itself, not the charted count (see 7c),
+  // and the relic assertion is the scan's own delta: Nocturne grants
+  // 2 relics and 8 helium, so the delta reads relics +2, helium +8.
+  const nocturneRes = await scanTargetWithRetry(page, g, async () => {
+    const nocturne = await g(() => {
+      const p = window.__game.debug.planet('nocturne');
+      const u = window.__game.debug.planet('umbra');
+      return { nx: p.x, ny: p.y, ux: u.x, uy: u.y };
+    });
+    const odx = nocturne.nx - nocturne.ux;
+    const ody = nocturne.ny - nocturne.uy;
+    const od = Math.hypot(odx, ody);
+    await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: nocturne.nx + (odx / od) * 120, y: nocturne.ny + (ody / od) * 120 });
+  }, 'nocturne', null);
+  const relics2 = nocturneRes.after ? nocturneRes.after.relic - nocturneRes.before.relic : 0;
+  const heliumN = nocturneRes.after ? nocturneRes.after.helium - nocturneRes.before.helium : 0;
+  check('scan charts Nocturne', nocturneRes.ok && (await g(() => window.__game.debug.planet('nocturne').charted)) === true);
+  check('Nocturne survey yields relics and helium', relics2 >= 2 && heliumN > 0, `relics +${relics2}, helium +${heliumN}`);
 
   // 7e. Scanning the new moon Wisp charts it and yields helium and ice.
   // Wisp circles Zephyr, so park on the moon's far side from the giant:
@@ -201,25 +252,27 @@ async function main() {
   // grant order is helium first, ice second). The helium delta is a
   // floor, not exact — survey 8 plus at least 7.8 scooped over the
   // scan — while the ice delta is exact.
-  await g(() => { for (const k of ['titanium', 'helium', 'ice', 'xeno', 'relic', 'platinum', 'coral']) window.__game.debug.setCargo(k, 0); });
-  const wisp = await g(() => {
-    const w = window.__game.debug.planet('wisp');
-    const z = window.__game.debug.planet('zephyr');
-    return { wx: w.x, wy: w.y, zx: z.x, zy: z.y };
+  // Wisp's parking reaches belt 3, so a rock can knock the scan out
+  // of range or onto the wrong world: retry if it does (see
+  // scanTargetWithRetry). The hold is emptied per attempt, so the
+  // successful attempt's helium and ice deltas are exact.
+  const wispRes = await scanTargetWithRetry(page, g, async () => {
+    const wisp = await g(() => {
+      const w = window.__game.debug.planet('wisp');
+      const z = window.__game.debug.planet('zephyr');
+      return { wx: w.x, wy: w.y, zx: z.x, zy: z.y };
+    });
+    const wdx = wisp.wx - wisp.zx;
+    const wdy = wisp.wy - wisp.zy;
+    const wd = Math.hypot(wdx, wdy);
+    await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: wisp.wx + (wdx / wd) * 120, y: wisp.wy + (wdy / wd) * 120 });
+  }, 'wisp', async () => {
+    await g(() => { for (const k of ['titanium', 'helium', 'ice', 'xeno', 'relic', 'platinum', 'coral']) window.__game.debug.setCargo(k, 0); });
   });
-  const wdx = wisp.wx - wisp.zx;
-  const wdy = wisp.wy - wisp.zy;
-  const wd = Math.hypot(wdx, wdy);
-  await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: wisp.wx + (wdx / wd) * 120, y: wisp.wy + (wdy / wd) * 120 });
-  const heW0 = await g(() => window.__game.ship.cargo.helium);
-  const iceW0 = await g(() => window.__game.ship.cargo.ice);
-  await page.keyboard.down('Space');
-  await waitFor(page, () => window.__game.charted >= 5, 8000, 'wisp charted');
-  await page.keyboard.up('Space');
-  const heW1 = await g(() => window.__game.ship.cargo.helium);
-  const iceW1 = await g(() => window.__game.ship.cargo.ice);
-  check('scan charts Wisp', (await g(() => window.__game.debug.planet('wisp').charted)) === true);
-  check('Wisp survey yields helium and ice', heW1 - heW0 >= 15 && iceW1 - iceW0 === 4, `helium ${heW0} -> ${heW1.toFixed(1)}, ice ${iceW0} -> ${iceW1}`);
+  const heW = wispRes.after ? wispRes.after.helium - wispRes.before.helium : 0;
+  const iceW = wispRes.after ? wispRes.after.ice - wispRes.before.ice : 0;
+  check('scan charts Wisp', wispRes.ok && (await g(() => window.__game.debug.planet('wisp').charted)) === true);
+  check('Wisp survey yields helium and ice', wispRes.ok && heW >= 15 && iceW === 4, `helium +${heW.toFixed(1)}, ice +${iceW}`);
 
   // 7f. Scanning the new moon Nereid charts it and yields star coral
   // and ice. Like Wisp it is scanned from the far side of its host:
@@ -228,25 +281,27 @@ async function main() {
   // so the grants are exact — unlike Wisp, Nereid sits far from
   // Zephyr, so no scooping inflates the helium mid-scan (there is no
   // helium here at all: coral 4, ice 6).
-  await g(() => { for (const k of ['titanium', 'helium', 'ice', 'xeno', 'relic', 'platinum', 'coral']) window.__game.debug.setCargo(k, 0); });
-  const nereid = await g(() => {
-    const n = window.__game.debug.planet('nereid');
-    const t = window.__game.debug.planet('tethys');
-    return { nx: n.x, ny: n.y, tx: t.x, ty: t.y };
+  // Nereid's parking reaches belt 3, so a rock can knock the scan out
+  // of range or onto the wrong world: retry if it does (see
+  // scanTargetWithRetry). The hold is emptied per attempt, so the
+  // successful attempt's coral and ice deltas are exact.
+  const nereidRes = await scanTargetWithRetry(page, g, async () => {
+    const nereid = await g(() => {
+      const n = window.__game.debug.planet('nereid');
+      const t = window.__game.debug.planet('tethys');
+      return { nx: n.x, ny: n.y, tx: t.x, ty: t.y };
+    });
+    const ndx = nereid.nx - nereid.tx;
+    const ndy = nereid.ny - nereid.ty;
+    const nd = Math.hypot(ndx, ndy);
+    await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: nereid.nx + (ndx / nd) * 120, y: nereid.ny + (ndy / nd) * 120 });
+  }, 'nereid', async () => {
+    await g(() => { for (const k of ['titanium', 'helium', 'ice', 'xeno', 'relic', 'platinum', 'coral']) window.__game.debug.setCargo(k, 0); });
   });
-  const ndx = nereid.nx - nereid.tx;
-  const ndy = nereid.ny - nereid.ty;
-  const nd = Math.hypot(ndx, ndy);
-  await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: nereid.nx + (ndx / nd) * 120, y: nereid.ny + (ndy / nd) * 120 });
-  const coN0 = await g(() => window.__game.ship.cargo.coral);
-  const iceN0 = await g(() => window.__game.ship.cargo.ice);
-  await page.keyboard.down('Space');
-  await waitFor(page, () => window.__game.charted >= 6, 8000, 'nereid charted');
-  await page.keyboard.up('Space');
-  const coN1 = await g(() => window.__game.ship.cargo.coral);
-  const iceN1 = await g(() => window.__game.ship.cargo.ice);
-  check('scan charts Nereid', (await g(() => window.__game.debug.planet('nereid').charted)) === true);
-  check('Nereid survey yields star coral and ice', coN1 - coN0 === 4 && iceN1 - iceN0 === 6, `coral ${coN0} -> ${coN1}, ice ${iceN0} -> ${iceN1}`);
+  const coN = nereidRes.after ? nereidRes.after.coral - nereidRes.before.coral : 0;
+  const iceN = nereidRes.after ? nereidRes.after.ice - nereidRes.before.ice : 0;
+  check('scan charts Nereid', nereidRes.ok && (await g(() => window.__game.debug.planet('nereid').charted)) === true);
+  check('Nereid survey yields star coral and ice', nereidRes.ok && coN === 4 && iceN === 6, `coral +${coN}, ice +${iceN}`);
 
   // 7g. Scanning the new moon Umbra charts it and yields relics and
   // platinum. Same far-side pattern as Nereid: from there the moon is
@@ -257,25 +312,61 @@ async function main() {
   // This check assumes Umbra is still uncharted: 7d must chart
   // Nocturne, not its moon — if 7d's parking ever steals Umbra, this
   // check charts Nocturne instead and the platinum delta reads 0.
-  await g(() => { for (const k of ['titanium', 'helium', 'ice', 'xeno', 'relic', 'platinum', 'coral']) window.__game.debug.setCargo(k, 0); });
-  const umbra = await g(() => {
-    const u = window.__game.debug.planet('umbra');
-    const n = window.__game.debug.planet('nocturne');
-    return { ux: u.x, uy: u.y, nx: n.x, ny: n.y };
+  // The wait watches Umbra itself, not the charted count: an earlier
+  // scan's retry can chart an extra world, which would satisfy a count
+  // wait without charting Umbra (run 6: 7f's retry charted Tethys, so
+  // 7g's count wait returned at once and Umbra stayed uncharted).
+  const umbraRes = await scanTargetWithRetry(page, g, async () => {
+    const umbra = await g(() => {
+      const u = window.__game.debug.planet('umbra');
+      const n = window.__game.debug.planet('nocturne');
+      return { ux: u.x, uy: u.y, nx: n.x, ny: n.y };
+    });
+    const udx = umbra.ux - umbra.nx;
+    const udy = umbra.uy - umbra.ny;
+    const ud = Math.hypot(udx, udy);
+    await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: umbra.ux + (udx / ud) * 120, y: umbra.uy + (udy / ud) * 120 });
+  }, 'umbra', async () => {
+    await g(() => { for (const k of ['titanium', 'helium', 'ice', 'xeno', 'relic', 'platinum', 'coral']) window.__game.debug.setCargo(k, 0); });
   });
-  const udx = umbra.ux - umbra.nx;
-  const udy = umbra.uy - umbra.ny;
-  const ud = Math.hypot(udx, udy);
-  await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: umbra.ux + (udx / ud) * 120, y: umbra.uy + (udy / ud) * 120 });
-  const reU0 = await g(() => window.__game.ship.cargo.relic);
-  const ptU0 = await g(() => window.__game.ship.cargo.platinum);
-  await page.keyboard.down('Space');
-  await waitFor(page, () => window.__game.charted >= 7, 8000, 'umbra charted');
-  await page.keyboard.up('Space');
-  const reU1 = await g(() => window.__game.ship.cargo.relic);
-  const ptU1 = await g(() => window.__game.ship.cargo.platinum);
-  check('scan charts Umbra', (await g(() => window.__game.debug.planet('umbra').charted)) === true);
-  check('Umbra survey yields relics and platinum', reU1 - reU0 === 2 && ptU1 - ptU0 === 4, `relic ${reU0} -> ${reU1}, platinum ${ptU0} -> ${ptU1}`);
+  const reU = umbraRes.after ? umbraRes.after.relic - umbraRes.before.relic : 0;
+  const ptU = umbraRes.after ? umbraRes.after.platinum - umbraRes.before.platinum : 0;
+  check('scan charts Umbra', umbraRes.ok && (await g(() => window.__game.debug.planet('umbra').charted)) === true);
+  check('Umbra survey yields relics and platinum', reU === 2 && ptU === 4, `relic +${reU}, platinum +${ptU}`);
+
+  // 7h. Scanning the new moon Mistral charts it and yields xenobio
+  // and ice. Same far-side pattern as Wisp: from there the moon is
+  // nearer than Zephyr itself, so the scan targets the moon, not the
+  // gas giant. Mistral rides 230 units off Zephyr (past Wisp's 150),
+  // so the far-side parking puts the ship 350 from Zephyr's centre —
+  // inside its scoop range — and the 2.6 s scan scoops helium too,
+  // like Wisp. The hold is emptied first; the xeno and ice deltas are
+  // exact, the helium delta is a floor. Wisp can sit in the same
+  // direction, but it is never nearer: the ship is 120 from Mistral
+  // and at least 200 from Wisp, so Mistral always wins the nearest
+  // target.
+  // Mistral's parking reaches belt 3, so a rock can knock the scan out
+  // of range or onto the wrong world: retry if it does (see
+  // scanTargetWithRetry). The hold is emptied per attempt, so the
+  // successful attempt's xeno and ice deltas are exact.
+  const mistralRes = await scanTargetWithRetry(page, g, async () => {
+    const mistral = await g(() => {
+      const m = window.__game.debug.planet('mistral');
+      const z = window.__game.debug.planet('zephyr');
+      return { mx: m.x, my: m.y, zx: z.x, zy: z.y };
+    });
+    const mdx = mistral.mx - mistral.zx;
+    const mdy = mistral.my - mistral.zy;
+    const md = Math.hypot(mdx, mdy);
+    await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: mistral.mx + (mdx / md) * 120, y: mistral.my + (mdy / md) * 120 });
+  }, 'mistral', async () => {
+    await g(() => { for (const k of ['titanium', 'helium', 'ice', 'xeno', 'relic', 'platinum', 'coral']) window.__game.debug.setCargo(k, 0); });
+  });
+  const xeM = mistralRes.after ? mistralRes.after.xeno - mistralRes.before.xeno : 0;
+  const iceM = mistralRes.after ? mistralRes.after.ice - mistralRes.before.ice : 0;
+  const heM = mistralRes.after ? mistralRes.after.helium - mistralRes.before.helium : 0;
+  check('scan charts Mistral', mistralRes.ok && (await g(() => window.__game.debug.planet('mistral').charted)) === true);
+  check('Mistral survey yields xenobio and ice', mistralRes.ok && xeM === 6 && iceM === 6 && heM >= 5, `xeno +${xeM}, ice +${iceM}, helium +${heM.toFixed(1)} (scooped)`);
 
   // 8. Gas scooping near Zephyr adds helium-3.
   const zephyr = await g(() => { const p = window.__game.debug.planet('zephyr'); return { x: p.x, y: p.y, r: p.r }; });
@@ -300,7 +391,13 @@ async function main() {
   }
   check('asteroid strike dents the hull', hull1 < hull0, `hull ${hull0} -> ${hull1}`);
 
-  // 10. Solar flare warning fires on schedule.
+  // 10. Solar flare warning fires on schedule. Force the flare idle
+  // first: if this section lands inside a warn or active window,
+  // setting nextAt is ignored (and overwritten when the active ends),
+  // so the warn wait would time out. The warn lasts 5 s and the
+  // active 4 s, so idle returns within ~10 s; the natural warn can
+  // only help the wait that follows.
+  await waitFor(page, () => window.__game.flarePhase() === 'idle', 12000, 'flare idle');
   await g(() => { window.__game.world.flare.nextAt = window.__game.world.time + 0.2; });
   await waitFor(page, () => window.__game.flarePhase() === 'warn', 8000, 'flare warning');
   check('solar flare warning fires', true);
@@ -370,7 +467,7 @@ async function main() {
   await waitFor(page, () => window.__game.world.anomalies.find((a) => a.id === 'relic').found, 8000, 'relic found');
   await page.keyboard.up('Space');
   check('relic found, survey ready', (await g(() => window.__game.world.won)) === true);
-  check('System Master completes at 16 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
+  check('System Master completes at 17 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
   const home = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
   await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), home);
   await page.keyboard.press('KeyE');
@@ -422,21 +519,39 @@ async function main() {
   const fuelB1 = await g(() => window.__game.ship.fuel);
   const burnPlain = fuelB0 - fuelB1;
   // Without the Tractor Beam, Zephyr is out of scan range at 280 units
-  // (surface distance). Park on the far side of Zephyr from Wisp: the
-  // moon orbits at 150, so a ship 280 out on the moon's side would be
-  // inside Wisp's scan range and nearScannable would return the moon.
-  const zephyr2 = await g(() => {
-    const p = window.__game.debug.planet('zephyr');
-    const w = window.__game.debug.planet('wisp');
-    return { x: p.x, y: p.y, r: p.r, wx: w.x, wy: w.y };
-  });
-  const awayFromWisp = ({ x, y, r, wx, wy }) => {
-    const dx = x - wx;
-    const dy = y - wy;
-    const d = Math.hypot(dx, dy);
-    window.__game.debug.teleport(x + (dx / d) * (r + 280), y + (dy / d) * (r + 280));
+  // (surface distance). Park 372 from Zephyr's centre in the direction
+  // clearest of every other scannable: the restart in section 15 left
+  // the whole system uncharted, so Pyre, the moons or any other world
+  // near the spot would answer nearScan() instead of nothing (or
+  // instead of Zephyr). Twenty-four candidate directions are tried and
+  // the one whose nearest other body is farthest wins; it must clear
+  // 295 units, so Zephyr at 280 stays the nearest once the beam
+  // extends the range to 310, and nothing is in the 250 range without
+  // it. Anomalies count too, at centre distance (their range is 170,
+  // so 295 is ample margin for them as well).
+  const parkClearOfAll = async () => {
+    const pos = await g(() => {
+      const w = window.__game.world;
+      const z = w.planets.find((p) => p.id === 'zephyr');
+      const others = w.planets.filter((p) => p.id !== 'zephyr' && !p.charted).map((p) => ({ x: p.x, y: p.y, r: p.r }));
+      const anoms = w.anomalies.filter((a) => !a.found).map((a) => ({ x: a.x, y: a.y }));
+      return { zx: z.x, zy: z.y, zr: z.r, others, anoms };
+    });
+    let best = null;
+    for (let i = 0; i < 24; i += 1) {
+      const a = (i * Math.PI) / 12;
+      const x = pos.zx + Math.cos(a) * (pos.zr + 280);
+      const y = pos.zy + Math.sin(a) * (pos.zr + 280);
+      let minD = Infinity;
+      for (const o of pos.others) minD = Math.min(minD, Math.hypot(x - o.x, y - o.y) - o.r);
+      for (const an of pos.anoms) minD = Math.min(minD, Math.hypot(x - an.x, y - an.y));
+      if (!best || minD > best.minD) best = { x, y, minD };
+    }
+    if (!best || best.minD < 295) throw new Error(`no clear parking near Zephyr, best ${best ? best.minD.toFixed(0) : 'none'}`);
+    await g(({ px, py }) => window.__game.debug.teleport(px, py), { px: best.x, py: best.y });
+    return best.minD;
   };
-  await g(awayFromWisp, zephyr2);
+  await parkClearOfAll();
   check('no scan range without the Tractor Beam', (await g(() => window.__game.nearScan())) === null, `near=${await g(() => window.__game.nearScan())}`);
   // Dock at Meridian and buy both upgrades.
   const home2 = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
@@ -449,11 +564,12 @@ async function main() {
   await page.mouse.click(640, 663);
   await sleep(300);
   check('Afterburner installs', (await g(() => window.__game.world.upgrades.afterburner)) === 1);
-  // Undock and re-check the scan from the same stand-off (the far side
-  // from Wisp, so the moon is not the nearest scannable).
+  // Undock and re-check the scan from the same stand-off (280 units
+  // from Zephyr, clear of every other body, so no other world is the
+  // nearest scannable).
   await page.keyboard.press('KeyE');
   await sleep(300);
-  await g(awayFromWisp, zephyr2);
+  await parkClearOfAll();
   check('Tractor Beam reaches Zephyr at 280 units', (await g(() => window.__game.nearScan())) === 'Zephyr', `near=${await g(() => window.__game.nearScan())}`);
   // Refuel, then measure the boosted burn again.
   const home3 = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
@@ -734,14 +850,14 @@ async function main() {
     const sx = t.x - cam.x;
     const sy = t.y - cam.y;
     const offFrame = Math.abs(sx - 640) > 640 + t.r || Math.abs(sy - 400) > 400 + t.r;
-    // 19c. The v8 hub nudge: the Cinder nudge moved the whole frame
-  // down, which dragged Cinder Dock's hub under the HUD — the hub is
-  // a station body, so it draws regardless of the label rule, and its
-  // top half sat behind the HUD panel with only a cyan arc peeking
-  // out. The staging now pushes the frame a little further down so
-  // the hub's top clears the HUD's bottom edge (76) by 8 px. This
-  // only ever moves the ship up, which moves Cinder further down —
-  // it can never undo the 19b clearance.
+    // 19c. The v9 hub rule: Cinder Dock's hub hides behind banners
+  // and panels like the ring glyph does. In v8 the hub drew
+  // regardless, and the staging's second nudge left it straddling
+  // the flare banner (y 92–124) with a cyan arc peeking out above
+  // it. The hub now hides whenever it overlaps a banner, so the
+  // danger shot must show no Cinder Dock hub at all — and the hub's
+  // screen rect must overlap the banner, so the hiding is the rule
+  // working, not the hub being off-frame.
   const c = w.planets.find((p) => p.id === 'cinder');
     const cx = c.x - cam.x;
     const cy = c.y - cam.y;
@@ -757,7 +873,9 @@ async function main() {
   });
   check('danger shot frames Thalassa clear of belt rocks', dangerFrame.offFrame, `Thalassa at screen (${dangerFrame.thalassaScreen.x.toFixed(0)}, ${dangerFrame.thalassaScreen.y.toFixed(0)}), ship ${dangerFrame.shipToThalassa.toFixed(0)} away`);
   check('danger shot Cinder disc clears the top banners', dangerFrame.cinderTop >= 158 && dangerFrame.cinderBottom <= 800 && dangerFrame.cinderLeft >= 0 && dangerFrame.cinderRight <= 1280, `Cinder disc y ${dangerFrame.cinderTop.toFixed(0)}–${dangerFrame.cinderBottom.toFixed(0)}, x ${dangerFrame.cinderLeft.toFixed(0)}–${dangerFrame.cinderRight.toFixed(0)}`);
-  check('danger shot Cinder Dock hub clears the HUD', dangerFrame.dockHubTop >= 84 || dangerFrame.dockHubBottom <= 0, `Cinder Dock hub y ${dangerFrame.dockHubTop.toFixed(0)}–${dangerFrame.dockHubBottom.toFixed(0)} (HUD bottom 76)`);
+  const dangerHubs = await g(() => window.__game.debugLabels().hubs);
+  const cinderHubDrawn = dangerHubs.some((h) => h.text === 'Cinder Dock');
+  check('danger shot Cinder Dock hub hides behind the flare banner', !cinderHubDrawn && dangerFrame.dockHubTop < 124 && dangerFrame.dockHubBottom > 92, `Cinder Dock hub y ${dangerFrame.dockHubTop.toFixed(0)}–${dangerFrame.dockHubBottom.toFixed(0)} (banner 92–124), drawn: ${cinderHubDrawn}`);
   const cinderLabel = await g(() => {
     const labels = window.__game.debugLabels().labels;
     const l = labels.find((x) => x.text === 'Cinder');

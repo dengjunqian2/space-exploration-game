@@ -3,7 +3,7 @@
 // uncharted planet, hold SPACE to scan when in range, dock and refuel
 // when fuel runs low. Passes with no errors and at least one planet
 // charted. A 180-second run should finish the whole survey: chart all
-// sixteen planets and find the relic. `node soak.cjs 180 --hard`
+// seventeen planets and find the relic. `node soak.cjs 180 --hard`
 // plays the same survey in hard mode (H on the title screen first),
 // with a harder fuel estimate and a higher boost threshold, because
 // hard engines drink faster; a 180 s hard run must finish too.
