@@ -354,7 +354,7 @@ export function createRenderer(canvas) {
     text(`◈ ${fmtCredits(ship.credits)}`, 26, 30, 17, COLORS.gold, 'left', 'bold');
     const charted = state.planets.filter((p) => p.charted).length;
     const contractsDone = state.contracts.filter((c) => c.done).length;
-    text(`Planets ${charted}/9   Contracts ${contractsDone}/8`, 26, 54, 13, COLORS.text);
+    text(`Planets ${charted}/11   Contracts ${contractsDone}/12`, 26, 54, 13, COLORS.text);
     // Cargo line: totals per resource.
     const cargoBits = [];
     for (const key of Object.keys(RESOURCES)) {
@@ -471,15 +471,15 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     text('STARFALL FRONTIER', VIEW.width / 2, 150, 64, '#dfe9f5', 'center', 'bold');
-    text('A survey ship. Nine worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
+    text('A survey ship. Eleven worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
     text('Chart every planet of the Vela Reach, find the Starfall Relic,', VIEW.width / 2, 250, 16, COLORS.text, 'center');
     text('and file the survey at Meridian Gate — before your fuel runs out.', VIEW.width / 2, 274, 16, COLORS.text, 'center');
     panel(VIEW.width / 2 - 330, 310, 660, 190, 0.85);
-    text('THE VELA REACH — 9 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
+    text('THE VELA REACH — 11 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
     const names = state.planets.map((p) => p.name);
     text(names.slice(0, 5).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
     text(names.slice(5).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
-    text('12 anomaly sites  ·  3 stations  ·  8 contracts  ·  6 ship upgrades', VIEW.width / 2, 424, 14, COLORS.text, 'center');
+    text('16 anomaly sites  ·  4 stations  ·  12 contracts  ·  8 ship upgrades', VIEW.width / 2, 424, 14, COLORS.text, 'center');
     text('Asteroid belts and solar flares guard the good survey sites.', VIEW.width / 2, 450, 13, COLORS.dim, 'center');
     text('WASD / ARROWS thrust      SHIFT boost      SPACE hold to scan', VIEW.width / 2, 478, 14, COLORS.text, 'center');
     text('E dock      CLICK map: autopilot      C contracts      L log      H help', VIEW.width / 2, 502, 14, COLORS.text, 'center');
@@ -511,17 +511,17 @@ export function createRenderer(canvas) {
     const cargoValue = Object.keys(RESOURCES).reduce((sum, k) => sum + Math.floor(ship.cargo[k]) * RESOURCES[k].price, 0);
     buttons.push({ id: 'sell', x: bx, y, w: 290, h: 40, label: `Sell all cargo — ${cargoValue} cr`, disabled: cargoValue <= 0 });
     buttons.push({ id: 'undock', x: bx + 310, y, w: 290, h: 40, label: 'Undock (E)', disabled: false });
-    y += 64;
+    y += 56;
     for (const upgrade of UPGRADES) {
       const level = state.upgrades[upgrade.id];
       const maxed = level >= upgrade.costs.length;
       const cost = maxed ? 0 : upgrade.costs[level];
       buttons.push({
-        id: `upgrade:${upgrade.id}`, x: bx, y, w: 600, h: 34,
+        id: `upgrade:${upgrade.id}`, x: bx, y, w: 600, h: 30,
         label: `${upgrade.name}  ${'●'.repeat(level)}${'○'.repeat(3 - level)}  —  ${upgrade.desc}  ${maxed ? 'MAX' : `next ${cost} cr`}`,
         disabled: maxed || ship.credits < cost,
       });
-      y += 40;
+      y += 34;
     }
     return { station, buttons };
   }
@@ -530,13 +530,13 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     const { station, buttons } = dockButtons(state, ui);
-    panel(VIEW.width / 2 - 320, 120, 640, 560, 0.92);
+    panel(VIEW.width / 2 - 320, 120, 640, 600, 0.92);
     text(`▣ ${station.name}`, VIEW.width / 2, 152, 28, '#7fe7ff', 'center', 'bold');
     text(station.blurb, VIEW.width / 2, 184, 14, COLORS.dim, 'center');
     text(`Credits ${fmtCredits(state.ship.credits)}   ·   Cargo ${Math.floor(ui.cargoUsed)}/${ui.cargoMax}   ·   Fuel ${Math.floor(state.ship.fuel)}/${ui.maxFuel}   ·   Hull ${Math.floor(state.ship.hull)}/100`, VIEW.width / 2, 214, 14, COLORS.text, 'center');
     // Contracts progress line.
     const done = state.contracts.filter((c) => c.done).length;
-    text(`Contracts ${done}/8 done — press C for the full list`, VIEW.width / 2, 264, 13, COLORS.text, 'center');
+    text(`Contracts ${done}/12 done — press C for the full list`, VIEW.width / 2, 264, 13, COLORS.text, 'center');
     for (const button of buttons) {
       ctx.fillStyle = button.disabled ? 'rgba(255,255,255,0.06)' : 'rgba(127, 231, 255, 0.14)';
       ctx.strokeStyle = button.disabled ? 'rgba(255,255,255,0.15)' : '#2a4a72';
@@ -546,7 +546,7 @@ export function createRenderer(canvas) {
       ctx.stroke();
       text(button.label, button.x + button.w / 2, button.y + button.h / 2 + 1, button.id.startsWith('upgrade:') ? 13 : 15, button.disabled ? COLORS.dim : COLORS.text, 'center', button.id.startsWith('upgrade:') ? 'normal' : 'bold');
     }
-    text('Click a button, or press E to undock', VIEW.width / 2, 652, 13, COLORS.dim, 'center');
+    text('Click a button, or press E to undock', VIEW.width / 2, 706, 13, COLORS.dim, 'center');
   }
 
   function drawContracts(state) {
@@ -556,13 +556,13 @@ export function createRenderer(canvas) {
     text('CONTRACTS', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     text('Stations pay on the scan, on docking with the cargo, or on the find.', VIEW.width / 2, 194, 13, COLORS.dim, 'center');
     state.contracts.forEach((contract, i) => {
-      const y = 226 + i * 42;
+      const y = 220 + i * 30;
       text(contract.done ? '✓' : '○', VIEW.width / 2 - 290, y, 18, contract.done ? COLORS.green : COLORS.dim, 'center', 'bold');
       text(contract.name, VIEW.width / 2 - 260, y, 15, contract.done ? COLORS.dim : COLORS.text, 'left', 'bold');
       text(contract.desc, VIEW.width / 2 - 60, y, 13, COLORS.dim, 'left');
       text(`${contract.reward} cr`, VIEW.width / 2 + 290, y, 14, contract.done ? COLORS.dim : COLORS.gold, 'right', 'bold');
     });
-    text('C or ESC to close', VIEW.width / 2, 580, 13, COLORS.dim, 'center');
+    text('C or ESC to close', VIEW.width / 2, 590, 13, COLORS.dim, 'center');
   }
 
   function drawLog(state) {
@@ -584,13 +584,14 @@ export function createRenderer(canvas) {
     panel(VIEW.width / 2 - 320, 130, 640, 480, 0.94);
     text('HOW TO EXPLORE', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     const lines = [
-      ['Goal', 'Chart all 9 planets, find the Starfall Relic, dock at Meridian Gate.'],
+      ['Goal', 'Chart all 11 planets, find the Starfall Relic, dock at Meridian Gate.'],
       ['Fly', 'WASD or arrows thrust. SHIFT boosts (drinks fuel). Click the map to autopilot.'],
       ['Scan', 'Fly within range of a planet or anomaly and hold SPACE until the ring closes.'],
       ['Fuel', 'Thrust and boost burn fuel. Refuel at stations — or scoop helium-3 near Zephyr.'],
       ['Cargo', 'Scans pay in resources. Sell them at any station; some contracts want them aboard.'],
       ['Hazards', 'Asteroids dent the hull. Solar flares burn ships near the star. Dock to repair.'],
-      ['Upgrades', 'Dock, then buy engines, scanners, cargo, shields, tanks and scoops.'],
+      ['Upgrades', 'Dock to buy engines, scanners, cargo, shields,'],
+      ['', 'tanks, scoops, tractor beams and afterburners.'],
       ['Keys', 'P pause · M mute · C contracts · L log · H help · R restart · E dock/undock'],
     ];
     lines.forEach(([head, body], i) => {
@@ -606,10 +607,10 @@ export function createRenderer(canvas) {
     const charted = state.planets.filter((p) => p.charted).length;
     const found = state.anomalies.filter((a) => a.found).length;
     const rows = [
-      `Planets charted  ${charted} / 9`,
-      `Anomalies found  ${found} / 12`,
+      `Planets charted  ${charted} / 11`,
+      `Anomalies found  ${found} / 16`,
       `Discoveries  ${stats.discoveries}`,
-      `Contracts done  ${state.contracts.filter((c) => c.done).length} / 8`,
+      `Contracts done  ${state.contracts.filter((c) => c.done).length} / 12`,
       `Credits earned  ${fmtCredits(stats.creditsEarned)}`,
       `Scans completed  ${stats.scans}`,
       `Asteroid strikes  ${stats.asteroidsHit}`,

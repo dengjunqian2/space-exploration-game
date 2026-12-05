@@ -1,5 +1,5 @@
-// Starfall Frontier — all the content: the nine worlds of the Vela
-// Reach, its three stations, twelve anomaly sites, eight contracts and
+// Starfall Frontier — all the content: the eleven worlds of the Vela
+// Reach, its four stations, sixteen anomaly sites, twelve contracts and
 // the lore the exploration log quotes. Nothing here is copied from
 // another game: every name, place and line is written for this system.
 export const STAR = { x: 3200, y: 2200, r: 150, name: 'Vela Prime' };
@@ -29,6 +29,13 @@ export const PLANETS = [
     lore: 'Thalassa has no shore anywhere. The glow in its deep water is alive, patient, and still unclassified.',
   },
   {
+    id: 'pyre', name: 'Pyre', orbit: 960, angle: 3.4, r: 48,
+    colors: ['#d84a2f', '#f08a3a', '#4a1a10'],
+    yields: { titanium: 10, platinum: 6 },
+    blurb: 'A scorched iron world. Its plains are one long furnace floor.',
+    lore: 'Pyre cooled once, long ago, and never forgave the cold. Its platinum seams run under rivers of cooling slag.',
+  },
+  {
     id: 'kestrel', name: 'Kestrel', orbit: 1060, angle: 5.6, r: 50,
     colors: ['#c98f2f', '#e8b45a', '#7a5a1f'],
     yields: { titanium: 8, ice: 2 },
@@ -41,6 +48,13 @@ export const PLANETS = [
     yields: { ice: 14 },
     blurb: 'A frozen world of white plains and blue crevasses. Pure water ice, easy to cut.',
     lore: 'Boreas is a glacier the size of a planet. Cut ice here is the Reach’s drinking water and rocket propellant both.',
+  },
+  {
+    id: 'tethys', name: 'Tethys', orbit: 1330, angle: 5.0, r: 60,
+    colors: ['#1f7fa8', '#4ab8d8', '#a8e0f0'],
+    yields: { ice: 12, coral: 8 },
+    blurb: 'A deep-ocean world. Star coral grows in its shallows, glowing at night.',
+    lore: 'Tethys has no dry land at all. Its coral reefs sing at night, and the song is worth a fortune to the right buyer.',
   },
   {
     id: 'zephyr', name: 'Zephyr', orbit: 1420, angle: 3.3, r: 92,
@@ -88,6 +102,10 @@ export const STATIONS = [
     id: 'zephyr-rig', name: 'Zephyr Rig', orbit: 1360, angle: 3.6,
     blurb: 'A gas-harvesting rig in Zephyr’s shadow. Helium-3 by the tonne.',
   },
+  {
+    id: 'anchorage', name: 'Tethys Anchorage', orbit: 1280, angle: 2.2,
+    blurb: 'A quiet anchorage above Tethys. Coral buyers dock here first.',
+  },
 ];
 
 // Anomaly sites: fly close and scan to reveal what they are. The
@@ -96,14 +114,18 @@ export const ANOMALIES = [
   { id: 'wayfarer', name: 'Derelict “SS Wayfarer”', orbit: 600, angle: 5.2, lore: 'A colony ship, dead in space for forty years. Her log ends mid-sentence.' },
   { id: 'monolith', name: 'Monolith of Kess', orbit: 700, angle: 1.9, lore: 'A black slab, ten metres tall, warm to the touch, older than the Reach.' },
   { id: 'asha', name: 'Comet Asha', orbit: 900, angle: 0.4, lore: 'A comet with a tail of green fire. Its ice holds organic chains.' },
+  { id: 'whisper', name: 'Whispering Comet', orbit: 950, angle: 2.0, lore: 'A comet that whispers numbers in a dead surveyor’s voice.' },
   { id: 'blackbox', name: 'Black Box Beacon', orbit: 1000, angle: 5.9, lore: 'A beacon repeating one word: “listen”. Nobody knows who set it.' },
+  { id: 'silence', name: 'The Long Silence', orbit: 1040, angle: 4.0, lore: 'A patch of space where every instrument goes quiet at once.' },
   { id: 'frozen-signal', name: 'Frozen Signal', orbit: 1060, angle: 2.2, lore: 'A signal frozen in Boreas ice, still broadcasting on a dead frequency.' },
   { id: 'crystal', name: 'Crystal Field', orbit: 1300, angle: 0.8, lore: 'A field of singing crystals. They ring when the solar wind touches them.' },
   { id: 'relay', name: 'Ancient Relay', orbit: 1400, angle: 5.4, lore: 'A relay station, still routing traffic for a network that no longer exists.' },
   { id: 'ghost', name: 'Ghost Freighter', orbit: 1620, angle: 1.5, lore: 'A freighter with full holds and no crew. Her cargo manifest is blank.' },
+  { id: 'glass', name: 'Garden of Glass', orbit: 1700, angle: 2.6, lore: 'A garden of glass flowers, grown by something that never lived.' },
   { id: 'void-bloom', name: 'Void Bloom', orbit: 1660, angle: 0.1, lore: 'A flower of light, blooming in hard vacuum. It opens when a ship comes near.' },
   { id: 'archive', name: 'Solar Archive', orbit: 1760, angle: 4.4, lore: 'A vault of star charts, left in deep orbit by a surveyor who never came back.' },
   { id: 'echo', name: 'Echo Probe', orbit: 1880, angle: 3.0, lore: 'A probe that answers every scan with a scan of its own. It is learning us.' },
+  { id: 'choir', name: 'The Drowned Choir', orbit: 2000, angle: 1.2, lore: 'A choir of drowned voices, singing from a wreck that never sank.' },
   { id: 'relic', name: 'The Starfall Relic', orbit: 2060, angle: 5.0, relic: true, lore: 'The thing the Grand Survey is for: a shard of a fallen star, still warm, still singing.' },
 ];
 
@@ -113,11 +135,15 @@ export const ANOMALIES = [
 export const CONTRACTS = [
   { id: 'first-light', name: 'First Light', type: 'chart', count: 1, reward: 100, desc: 'Chart any 1 planet.' },
   { id: 'cartographer', name: 'Cartographer', type: 'chart', count: 3, reward: 200, desc: 'Chart any 3 planets.' },
+  { id: 'journeyman', name: 'Journeyman', type: 'chart', count: 5, reward: 300, desc: 'Chart any 5 planets.' },
   { id: 'full-survey', name: 'Full Survey', type: 'chart', count: 6, reward: 400, desc: 'Chart any 6 planets.' },
-  { id: 'system-master', name: 'System Master', type: 'chart', count: 9, reward: 800, desc: 'Chart all 9 planets.' },
+  { id: 'system-master', name: 'System Master', type: 'chart', count: 11, reward: 900, desc: 'Chart all 11 planets.' },
+  { id: 'anomaly-hunter', name: 'Anomaly Hunter', type: 'anomalies', count: 8, reward: 400, desc: 'Find any 8 anomalies.' },
   { id: 'ore-haul', name: 'Ore Haul', type: 'deliver', resource: 'titanium', count: 40, reward: 300, desc: 'Dock carrying 40 Titanium.' },
   { id: 'ice-run', name: 'Ice Run', type: 'deliver', resource: 'ice', count: 30, reward: 250, desc: 'Dock carrying 30 Water Ice.' },
   { id: 'gas-harvest', name: 'Gas Harvest', type: 'deliver', resource: 'helium', count: 25, reward: 350, desc: 'Dock carrying 25 Helium-3.' },
+  { id: 'xenobio-haul', name: 'Xenobio Haul', type: 'deliver', resource: 'xeno', count: 20, reward: 350, desc: 'Dock carrying 20 Xenobio.' },
+  { id: 'platinum-run', name: 'Platinum Run', type: 'deliver', resource: 'platinum', count: 12, reward: 400, desc: 'Dock carrying 12 Platinum.' },
   { id: 'starfall', name: 'The Starfall Relic', type: 'find', count: 1, reward: 500, desc: 'Find the Starfall Relic.' },
 ];
 

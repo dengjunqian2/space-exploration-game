@@ -28,7 +28,7 @@ export const SHIP = {
   scoopRate: 3,
 };
 
-// Upgrades: six systems, three levels each. Costs are in credits.
+// Upgrades: eight systems, three levels each. Costs are in credits.
 export const UPGRADES = [
   { id: 'engine', name: 'ION ENGINE', desc: '+45 top speed per level', costs: [150, 300, 500] },
   { id: 'scanner', name: 'DEEP SCANNER', desc: 'Scan 30% faster per level', costs: [120, 250, 450] },
@@ -36,6 +36,8 @@ export const UPGRADES = [
   { id: 'shield', name: 'DEFLECTOR SHIELD', desc: '-35% asteroid damage per level', costs: [150, 300, 500] },
   { id: 'tank', name: 'FUEL TANK', desc: '+50 max fuel per level', costs: [100, 200, 350] },
   { id: 'scoop', name: 'SCOOP ARRAY', desc: 'Gas scooping twice as fast per level', costs: [120, 250, 400] },
+  { id: 'tractor', name: 'TRACTOR BEAM', desc: '+60 scan range per level', costs: [130, 260, 450] },
+  { id: 'afterburner', name: 'AFTERBURNER', desc: 'Boost burns 40% less fuel per level', costs: [140, 280, 480] },
 ];
 
 // Resources: what a survey finds, what stations buy, what contracts ask for.
@@ -45,15 +47,22 @@ export const RESOURCES = {
   ice: { name: 'Water Ice', short: 'H2O', color: '#9fd8ff', price: 5 },
   xeno: { name: 'Xenobio', short: 'Xeno', color: '#8dff9e', price: 12 },
   relic: { name: 'Relics', short: 'Relic', color: '#ffd76a', price: 40 },
+  platinum: { name: 'Platinum', short: 'Pt', color: '#e8e0c8', price: 15 },
+  coral: { name: 'Star Coral', short: 'Coral', color: '#ff9fd8', price: 14 },
 };
 
 // Asteroid belts: three rings around the star, rocks drifting slowly.
 // Each belt sits in a gap between planet orbits, so the home station
 // and the inner worlds are clear of rocks.
+// Belt 1 sits clear of the home station and the spawn corridor:
+// Meridian Gate orbits at 800 and the ship launches at ~654 from the
+// star, so the innermost belt starts at 840. (At 770 the belt's inner
+// rocks swept through both the spawn point and the Monolith of Kess,
+// and a rock in the way could bounce the ship out of a scan.)
 export const BELTS = [
-  { radius: 770, count: 34, width: 120 },
-  { radius: 1150, count: 40, width: 120 },
-  { radius: 1510, count: 44, width: 130 },
+  { radius: 900, count: 44, width: 120 },
+  { radius: 1150, count: 50, width: 120 },
+  { radius: 1510, count: 56, width: 130 },
 ];
 export const ASTEROID = { damage: 4, minR: 10, maxR: 26, invuln: 1.5 };
 

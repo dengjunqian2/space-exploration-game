@@ -7,7 +7,7 @@
 // anomalies, scoop helium-3 from the gas giant, dock at stations to
 // refuel, repair, sell cargo, buy upgrades and turn in contracts.
 // Hazards: asteroid belts that dent the hull, and solar flares that
-// burn anything too close to Vela Prime. Win: chart all nine planets,
+// burn anything too close to Vela Prime. Win: chart all eleven planets,
 // find the Starfall Relic, and dock at Meridian Gate.
 import { ANOMALIES, CONTRACTS, PLANETS, STAR, STATIONS, anomalyPosition, planetPosition, stationPosition } from './data.js';
 import { ASTEROID, BELTS, ECONOMY, FLARE, RESOURCES, SHIP, STEP, UPGRADES } from './config.js';
@@ -128,7 +128,7 @@ export function createWorld(random) {
       angle: -Math.PI / 2,
       fuel: SHIP.fuelMax,
       hull: SHIP.hullMax,
-      cargo: { titanium: 0, helium: 0, ice: 0, xeno: 0, relic: 0 },
+      cargo: { titanium: 0, helium: 0, ice: 0, xeno: 0, relic: 0, platinum: 0, coral: 0 },
       credits: 120,
       boostTimer: 0,
       invuln: 0,
@@ -142,7 +142,7 @@ export function createWorld(random) {
     state.anomalies = ANOMALIES.map((a) => ({ ...a, found: false, x: 0, y: 0 }));
     state.asteroids = buildAsteroids();
     state.contracts = CONTRACTS.map((c) => ({ ...c, done: false }));
-    state.upgrades = { engine: 0, scanner: 0, cargo: 0, shield: 0, tank: 0, scoop: 0 };
+    state.upgrades = { engine: 0, scanner: 0, cargo: 0, shield: 0, tank: 0, scoop: 0, tractor: 0, afterburner: 0 };
     state.log = [];
     state.stats = { scans: 0, discoveries: 0, asteroidsHit: 0, fuelUsed: 0, creditsEarned: 0, distance: 0 };
     state.flare = { nextAt: FLARE.firstAt, phase: 'idle', timer: 0 };
@@ -155,7 +155,7 @@ export function createWorld(random) {
     state.fuelWarned = false;
     state.hullWarned = false;
     updatePositions(0);
-    addLog('Launched from Meridian Gate. Chart the nine worlds of the Vela Reach.', 'info');
+    addLog('Launched from Meridian Gate. Chart the eleven worlds of the Vela Reach.', 'info');
     addLog('Hold SPACE near a planet to scan it. Dock with E at a station.', 'info');
   }
 
@@ -177,6 +177,10 @@ export function createWorld(random) {
     }
   }
 
+  function scanRange() {
+    return SHIP.scanRange + state.upgrades.tractor * 60;
+  }
+
   function nearestScannable() {
     const ship = state.ship;
     let best = null;
@@ -184,7 +188,7 @@ export function createWorld(random) {
     for (const planet of state.planets) {
       if (planet.charted) continue;
       const d = Math.hypot(planet.x - ship.x, planet.y - ship.y) - planet.r;
-      if (d < SHIP.scanRange && d < bestDist) {
+      if (d < scanRange() && d < bestDist) {
         best = { kind: 'planet', target: planet, dist: d };
         bestDist = d;
       }
@@ -206,6 +210,17 @@ export function createWorld(random) {
       if (Math.hypot(station.x - ship.x, station.y - ship.y) < SHIP.dockRange) return station;
     }
     return null;
+  }
+
+  function checkFindContracts() {
+    // 'anomalies' contracts pay when enough anomalies are found. The
+    // Starfall Relic contract is type 'find' and is completed
+    // explicitly when the relic itself is found — it never counts here.
+    const found = state.anomalies.filter((a) => a.found).length;
+    for (const contract of state.contracts) {
+      if (contract.done || contract.type !== 'anomalies') continue;
+      if (found >= contract.count) completeContract(contract);
+    }
   }
 
   function finishScan(scan) {
@@ -231,6 +246,7 @@ export function createWorld(random) {
       state.stats.creditsEarned += ECONOMY.anomalyCredits;
       addLog(`Anomaly found: ${anomaly.name} (+${ECONOMY.anomalyCredits} credits)`, 'discover');
       addLog(anomaly.lore, 'lore');
+      checkFindContracts();
       if (anomaly.relic) {
         state.ship.cargo.relic += 1;
         addLog('The Starfall Relic is aboard. The Grand Survey is one docking away.', 'contract');
@@ -358,7 +374,7 @@ export function createWorld(random) {
       const accel = SHIP.accel * (boosting ? SHIP.boostMult : 1);
       ship.vx += tx * accel * dt;
       ship.vy += ty * accel * dt;
-      const burn = (boosting ? SHIP.boostFuel : SHIP.thrustFuel) * dt;
+      const burn = (boosting ? SHIP.boostFuel * Math.pow(0.6, state.upgrades.afterburner) : SHIP.thrustFuel) * dt;
       ship.fuel = Math.max(0, ship.fuel - burn);
       state.stats.fuelUsed += burn;
       ship.angle = Math.atan2(ty, tx);
@@ -588,6 +604,14 @@ export function createWorld(random) {
         state.stats.discoveries += newly;
         checkChartContracts();
         checkWin();
+      },
+      findAnomaly(id) {
+        const anomaly = state.anomalies.find((a) => a.id === id);
+        if (!anomaly || anomaly.found) return false;
+        anomaly.found = true;
+        state.stats.discoveries += 1;
+        checkFindContracts();
+        return true;
       },
       giveCredits(n) {
         state.ship.credits += n;

@@ -77,15 +77,16 @@ function cover(world) {
   chartPlanet(world, byId('auralis'));
   chartPlanet(world, byId('cinder'));
   chartPlanet(world, byId('thalassa'));
-  // End the frame flying toward Halo, the ringed world, with Zephyr
-  // and Verdant in the same view: the cover shows the map, the ship,
-  // the log and the minimap at once.
-  const halo = byId('halo');
+  chartPlanet(world, byId('pyre'));
+  // End the frame flying toward Tethys, the new ocean world, with
+  // Zephyr and Verdant in the same view: the cover shows the map, the
+  // ship, the log and the minimap at once.
+  const tethys = byId('tethys');
   const ship = world.state.ship;
-  const dx = halo.x - ship.x;
-  const dy = halo.y - ship.y;
+  const dx = tethys.x - ship.x;
+  const dy = tethys.y - ship.y;
   const d = Math.hypot(dx, dy);
-  flyTo(world, halo.x - (dx / d) * 380, halo.y - (dy / d) * 380, 40);
+  flyTo(world, tethys.x - (dx / d) * 380, tethys.y - (dy / d) * 380, 40);
   return { screen: SCREEN_PLAY, best: 0 };
 }
 
@@ -93,19 +94,20 @@ function survey(world) {
   world.reset();
   const byId = (id) => world.state.planets.find((p) => p.id === id);
   chartPlanet(world, byId('auralis'));
-  const thalassa = byId('thalassa');
+  const tethys = byId('tethys');
   const ship = world.state.ship;
-  const dx = thalassa.x - ship.x;
-  const dy = thalassa.y - ship.y;
+  const dx = tethys.x - ship.x;
+  const dy = tethys.y - ship.y;
   const d = Math.hypot(dx, dy);
-  const standOff = thalassa.r + 140;
-  flyTo(world, thalassa.x - (dx / d) * standOff, thalassa.y - (dy / d) * standOff, 40);
+  const standOff = tethys.r + 100;
+  flyTo(world, tethys.x - (dx / d) * standOff, tethys.y - (dy / d) * standOff, 40);
   // Hold the scan until the ring is about two-thirds closed, then
-  // freeze the frame mid-scan.
+  // freeze the frame mid-scan. The stand-off keeps the whole planet
+  // below the HUD bar.
   const steps = Math.floor(12 / SAMPLE);
   for (let i = 0; i < steps; i += 1) {
     world.step(SAMPLE, { tx: 0, ty: 0, boost: false, scan: true }, false);
-    if (thalassa.charted) break;
+    if (tethys.charted) break;
     if (ship.scanning && ship.scanning.progress >= 0.62) break;
     if (!ship.scanning) break; // drifted out of range
   }
@@ -166,21 +168,23 @@ function victory(world) {
   // A filed survey has found most of the Reach's anomalies too.
   let extra = 0;
   for (const anomaly of world.state.anomalies) {
-    if (!anomaly.relic && !anomaly.found && extra < 7) {
+    if (!anomaly.relic && !anomaly.found && extra < 10) {
       anomaly.found = true;
       extra += 1;
     }
   }
-  world.state.stats.discoveries = 17;
-  world.state.stats.scans = 9;
-  world.state.stats.creditsEarned = 2450;
-  ship.credits = 2450;
+  world.state.stats.discoveries = 22;
+  world.state.stats.scans = 11;
+  world.state.stats.creditsEarned = 3200;
+  ship.credits = 3200;
   ship.cargo.titanium = 12;
   ship.cargo.helium = 8;
-  world.state.stats.asteroidsHit = 3;
-  world.state.stats.fuelUsed = 610;
-  world.state.stats.distance = 48200;
-  world.state.time = 742;
+  ship.cargo.platinum = 6;
+  ship.cargo.coral = 5;
+  world.state.stats.asteroidsHit = 4;
+  world.state.stats.fuelUsed = 820;
+  world.state.stats.distance = 65400;
+  world.state.time = 968;
   world.state.winFiled = true;
   world.state.won = true;
   // The victory screen paints over the live world; leave the ship
@@ -190,7 +194,7 @@ function victory(world) {
   ship.y = home.y + 60;
   ship.vx = 0;
   ship.vy = 0;
-  return { screen: SCREEN_VICTORY, best: 2450 };
+  return { screen: SCREEN_VICTORY, best: 3200 };
 }
 
 export function stageShot(name, world) {
