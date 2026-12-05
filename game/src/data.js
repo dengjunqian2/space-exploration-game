@@ -2,6 +2,8 @@
 // Reach, its four stations, sixteen anomaly sites, fourteen contracts and
 // the lore the exploration log quotes. Nothing here is copied from
 // another game: every name, place and line is written for this system.
+import { RESOURCES } from './config.js';
+
 export const STAR = { x: 3200, y: 2200, r: 150, name: 'Vela Prime' };
 
 // Planets: orbit radius and starting angle around Vela Prime, size,
@@ -105,6 +107,11 @@ export const PLANETS = [
 // Three stations discount one upgrade each by 20%: Cinder Dock cuts
 // ION ENGINE, Zephyr Rig cuts SCOOP ARRAY, Tethys Anchorage cuts
 // TRACTOR BEAM. Meridian Gate charges full price.
+// The same three stations also pay a premium for one cargo each:
+// Cinder Dock buys titanium at 1.5x, Zephyr Rig buys helium-3 at 1.5x,
+// Tethys Anchorage buys star coral at 1.5x. Meridian Gate pays the
+// list price for everything. Selling is still one click, and the win
+// condition never depends on where you sell.
 export const STATIONS = [
   {
     id: 'meridian', name: 'Meridian Gate', orbit: 550, angle: 0.9,
@@ -115,16 +122,19 @@ export const STATIONS = [
     id: 'cinder-dock', name: 'Cinder Dock', orbit: 760, angle: 2.7,
     blurb: 'A foundry dock above Cinder. Hot, loud, and always buying titanium.',
     discount: { engine: 0.8 },
+    buy: { titanium: 1.5 },
   },
   {
     id: 'zephyr-rig', name: 'Zephyr Rig', orbit: 1360, angle: 3.6,
     blurb: 'A gas-harvesting rig in Zephyr’s shadow. Helium-3 by the tonne.',
     discount: { scoop: 0.8 },
+    buy: { helium: 1.5 },
   },
   {
     id: 'anchorage', name: 'Tethys Anchorage', orbit: 1280, angle: 2.2,
     blurb: 'A quiet anchorage above Tethys. Coral buyers dock here first.',
     discount: { tractor: 0.8 },
+    buy: { coral: 1.5 },
   },
 ];
 
@@ -134,6 +144,28 @@ export function stationDiscount(stationId, upgradeId) {
   const station = STATIONS.find((s) => s.id === stationId);
   if (!station || !station.discount) return 1;
   return station.discount[upgradeId] ?? 1;
+}
+
+// The price a station pays per unit of a resource: the list price
+// times the station's premium for that cargo (1.5 for its favourite,
+// 1 anywhere else, including undocked).
+export function stationBuyPrice(stationId, resourceKey) {
+  const station = STATIONS.find((s) => s.id === stationId);
+  const mult = station?.buy?.[resourceKey] ?? 1;
+  return RESOURCES[resourceKey].price * mult;
+}
+
+// What a cargo hold is worth at a station: each resource's whole units
+// times its station price, rounded per resource so a 1.5x price on an
+// odd count never leaves a fractional credit. The docked screen's sell
+// button and sellAll() both use this one function, so the price shown
+// is always the price paid.
+export function cargoSellValue(stationId, cargo) {
+  let total = 0;
+  for (const key of Object.keys(cargo)) {
+    total += Math.round(Math.floor(cargo[key]) * stationBuyPrice(stationId, key));
+  }
+  return total;
 }
 
 // Anomaly sites: fly close and scan to reveal what they are. The

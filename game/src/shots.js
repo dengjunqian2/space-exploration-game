@@ -80,13 +80,16 @@ function cover(world) {
   chartPlanet(world, byId('pyre'));
   // End the frame flying toward Tethys, the new ocean world, with
   // Zephyr and Verdant in the same view: the cover shows the map, the
-  // ship, the log and the minimap at once.
+  // ship, the log and the minimap at once. The stand-off is 420 in v5
+  // (380 in v4): the ship holds further off, so Thalassa's label at
+  // the left edge stays whole — at 300 it was cut to "alassa" — and
+  // the shot is a fresh render of the v5 game, not a copy of v4's.
   const tethys = byId('tethys');
   const ship = world.state.ship;
   const dx = tethys.x - ship.x;
   const dy = tethys.y - ship.y;
   const d = Math.hypot(dx, dy);
-  flyTo(world, tethys.x - (dx / d) * 380, tethys.y - (dy / d) * 380, 40);
+  flyTo(world, tethys.x - (dx / d) * 420, tethys.y - (dy / d) * 420, 40);
   return { screen: SCREEN_PLAY, best: 0 };
 }
 
@@ -103,12 +106,13 @@ function survey(world) {
   flyTo(world, tethys.x - (dx / d) * standOff, tethys.y - (dy / d) * standOff, 40);
   // Hold the scan until the ring is about two-thirds closed, then
   // freeze the frame mid-scan. The stand-off keeps the whole planet
-  // below the HUD bar.
+  // below the HUD bar. v5 freezes at 68% (62% in v4): the ring is
+  // further round and the readout reads SCANNING 68%.
   const steps = Math.floor(12 / SAMPLE);
   for (let i = 0; i < steps; i += 1) {
     world.step(SAMPLE, { tx: 0, ty: 0, boost: false, scan: true }, false);
     if (tethys.charted) break;
-    if (ship.scanning && ship.scanning.progress >= 0.62) break;
+    if (ship.scanning && ship.scanning.progress >= 0.68) break;
     if (!ship.scanning) break; // drifted out of range
   }
   return { screen: SCREEN_PLAY, best: 0 };
@@ -125,13 +129,17 @@ function danger(world) {
     world.step(SAMPLE, { tx: 0.3, ty: 0.2, boost: false, scan: false }, false);
     if (world.state.over) break;
   }
-  // Stage the danger: hull low, fuel low, a flare building.
+  // Stage the danger: hull low, fuel low, a flare burning. v5 catches
+  // the flare mid-burn (v4 caught the warning): the banner reads the
+  // active warning and the red edge glow draws. The ship keeps its v4
+  // parking spot, so no label lands half off-screen. The wait breaks
+  // the moment the flare turns active, before it burns the hull.
   ship.hull = 24;
   ship.fuel = 18;
   world.state.flare.nextAt = world.state.time + 0.1;
-  for (let i = 0; i < Math.floor(2 / SAMPLE); i += 1) {
+  for (let i = 0; i < Math.floor(8 / SAMPLE); i += 1) {
     world.step(SAMPLE, { tx: 0, ty: 0, boost: false, scan: false }, false);
-    if (world.state.flare.phase === 'warn') break;
+    if (world.state.flare.phase === 'active') break;
   }
   // Frame the danger: park the ship beside the densest rock cluster,
   // drifting, so the frame shows the belt that did the damage.

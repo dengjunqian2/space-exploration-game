@@ -9,8 +9,8 @@
 // Hazards: asteroid belts that dent the hull, and solar flares that
 // burn anything too close to Vela Prime. Win: chart all thirteen planets,
 // find the Starfall Relic, and dock at Meridian Gate.
-import { ANOMALIES, CONTRACTS, PLANETS, STAR, STATIONS, anomalyPosition, planetPosition, stationDiscount, stationPosition } from './data.js';
-import { ASTEROID, BELTS, ECONOMY, FLARE, RESOURCES, SHIP, STEP, UPGRADES } from './config.js';
+import { ANOMALIES, CONTRACTS, PLANETS, STAR, STATIONS, anomalyPosition, cargoSellValue, planetPosition, stationDiscount, stationPosition } from './data.js';
+import { ASTEROID, BELTS, ECONOMY, FLARE, HARD, RESOURCES, SHIP, STEP, UPGRADES } from './config.js';
 
 export const EVENT_NONE = 0;
 
@@ -19,6 +19,9 @@ export const EVENT_NONE = 0;
 export function createWorld(random) {
   const state = {};
   let events = [];
+  // Hard mode lives outside the per-run state: it is picked on the
+  // title screen and survives reset(), so starting the game keeps it.
+  let hardMode = false;
 
   function addLog(text, kind) {
     state.log.unshift({ t: state.time, text, kind: kind || 'info' });
@@ -145,13 +148,14 @@ export function createWorld(random) {
     state.upgrades = { engine: 0, scanner: 0, cargo: 0, shield: 0, tank: 0, scoop: 0, tractor: 0, afterburner: 0 };
     state.log = [];
     state.stats = { scans: 0, discoveries: 0, asteroidsHit: 0, fuelUsed: 0, creditsEarned: 0, distance: 0 };
-    state.flare = { nextAt: FLARE.firstAt, phase: 'idle', timer: 0 };
+    state.flare = { nextAt: (hardMode ? HARD : FLARE).firstAt, phase: 'idle', timer: 0 };
     state.autopilot = null;
     state.navTarget = null;
     state.dockedAt = null;
     state.over = false;
     state.won = false;
     state.winFiled = false;
+    state.hard = hardMode;
     state.fuelWarned = false;
     state.hullWarned = false;
     updatePositions(0);
@@ -260,6 +264,9 @@ export function createWorld(random) {
 
   function stepFlare(dt) {
     const flare = state.flare;
+    // Hard mode flares come sooner, repeat sooner, burn hotter and
+    // reach farther; the warn time and burn duration are shared.
+    const FC = state.hard ? HARD : FLARE;
     if (flare.phase === 'idle') {
       if (state.time >= flare.nextAt - FLARE.warn) {
         flare.phase = 'warn';
@@ -280,8 +287,8 @@ export function createWorld(random) {
     }
     // Active: anything close to the star burns.
     const d = Math.hypot(state.ship.x - STAR.x, state.ship.y - STAR.y);
-    if (d < FLARE.dangerRadius && !state.dockedAt) {
-      state.ship.hull -= FLARE.dps * dt;
+    if (d < FC.dangerRadius && !state.dockedAt) {
+      state.ship.hull -= FC.dps * dt;
       if (state.ship.hull <= 0) {
         state.ship.hull = 0;
         state.over = true;
@@ -290,7 +297,7 @@ export function createWorld(random) {
     }
     if (flare.timer <= 0) {
       flare.phase = 'idle';
-      flare.nextAt = state.time + FLARE.every;
+      flare.nextAt = state.time + FC.every;
       events.push({ type: 'flare-end' });
     }
   }
@@ -374,7 +381,11 @@ export function createWorld(random) {
       const accel = SHIP.accel * (boosting ? SHIP.boostMult : 1);
       ship.vx += tx * accel * dt;
       ship.vy += ty * accel * dt;
-      const burn = (boosting ? SHIP.boostFuel * Math.pow(0.6, state.upgrades.afterburner) : SHIP.thrustFuel) * dt;
+      // Hard mode engines drink faster: 2.0 thrust fuel and 18 boost
+      // fuel a second, against 1.4 and 14 in standard mode.
+      const thrustFuel = state.hard ? HARD.thrustFuel : SHIP.thrustFuel;
+      const boostFuel = state.hard ? HARD.boostFuel : SHIP.boostFuel;
+      const burn = (boosting ? boostFuel * Math.pow(0.6, state.upgrades.afterburner) : thrustFuel) * dt;
       ship.fuel = Math.max(0, ship.fuel - burn);
       state.stats.fuelUsed += burn;
       ship.angle = Math.atan2(ty, tx);
@@ -512,15 +523,14 @@ export function createWorld(random) {
 
   function sellAll() {
     const ship = state.ship;
-    let total = 0;
+    // The docked station's prices: its favourite cargo pays 1.5x
+    // (Cinder Dock buys titanium, Zephyr Rig helium-3, Tethys
+    // Anchorage star coral); everything else pays the list price.
+    const total = cargoSellValue(state.dockedAt, ship.cargo);
     let count = 0;
     for (const key of Object.keys(ship.cargo)) {
-      const qty = Math.floor(ship.cargo[key]);
-      if (qty > 0) {
-        total += qty * RESOURCES[key].price;
-        count += qty;
-        ship.cargo[key] = 0;
-      }
+      count += Math.floor(ship.cargo[key]);
+      ship.cargo[key] = 0;
     }
     if (total > 0) {
       ship.credits += total;
@@ -566,6 +576,15 @@ export function createWorld(random) {
     maxFuel,
     nearestStation,
     nearestScannable,
+    // Hard mode: picked on the title screen, kept across resets, read
+    // by the renderer for the title line. Standard mode is the default.
+    hardMode() {
+      return hardMode;
+    },
+    setHardMode(on) {
+      hardMode = !!on;
+      state.hard = hardMode;
+    },
     // Events raised by the last step; drained by main.js each frame.
     get events() {
       return events;
@@ -618,6 +637,9 @@ export function createWorld(random) {
       },
       giveCredits(n) {
         state.ship.credits += n;
+      },
+      setCargo(key, n) {
+        if (key in state.ship.cargo) state.ship.cargo[key] = n;
       },
     },
   };

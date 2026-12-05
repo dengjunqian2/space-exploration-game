@@ -2,7 +2,7 @@
 // the exploration log, the minimap, and every screen. No images, no
 // assets: every picture is drawn in code on one canvas.
 import { COLORS, FLARE, SHIP, VIEW, WORLD } from './config.js';
-import { ANOMALIES, PLANETS, STAR, STATIONS, stationDiscount } from './data.js';
+import { ANOMALIES, PLANETS, STAR, STATIONS, cargoSellValue, stationDiscount } from './data.js';
 import { createRandom } from './random.js';
 import { RESOURCES, UPGRADES } from './config.js';
 
@@ -26,7 +26,13 @@ const LOG_COLORS = { info: '#dfe9f5', discover: '#ffd76a', cargo: '#8dff9e', war
 // set per frame in draw() and stored in `titleRect`: those titles are
 // drawn on the dimmed world, not on a panel, so a label behind one
 // shows through the title text itself ("✓ Auralis" did exactly that
-// behind "GRAND SURVEY FILED" in v3).
+// behind "GRAND SURVEY FILED" in v3). Every full-screen panel — the
+// docked, contracts, log and help panels, and the victory and game-over
+// stats panels — is likewise set per frame in draw() and stored in
+// `panelRect`: they are drawn over the dimmed world, and a world label
+// under one ghosts through ("▣ Meridian Gate" did exactly that through
+// the victory stats panel in v3, and the docked/contracts/log/help
+// panels had the same hole in v4).
 const HUD_RECT = { x: 12, y: 12, w: 740, h: 64 };
 const MINIMAP_RECT = { x: VIEW.width - 220 - 12, y: VIEW.height - 150 - 12, w: 220, h: 150 };
 // The HUD bar plus a 12 px clearance band under it: a label sitting
@@ -39,7 +45,8 @@ let titleRect = null;
 // alpha, so a world label under it ghosts through ("▣ Meridian Gate"
 // did exactly that in v3, despite the panel's own comment saying it
 // stops labels bleeding through). Labels hide behind it like any
-// other panel.
+// other panel. The game-over stats panel is the same panel at
+// (360, 230, 560, 400) and gets the same treatment.
 let panelRect = null;
 // The world labels the last frame actually drew, and the scan readout
 // (if any), for the play-test: { text, x, y, w, h } in screen space.
@@ -109,12 +116,18 @@ export function createRenderer(canvas) {
   }
 
   // True when a centred world label at (x, y) would sit behind the HUD,
-  // the minimap, the log panel, an overlay title band or the victory
-  // stats panel. The caller skips drawing it instead.
+  // the minimap, the log panel, an overlay title band or a full-screen
+  // panel. The caller skips drawing it instead. A label that is half
+  // or more off the screen is also hidden: it is unreadable clutter,
+  // not information ("Monolith of Kess" sat half off the left edge of
+  // the victory shot in v4).
   function labelHidden(x, y, str, size, weight) {
     ctx.font = `${weight || 'normal'} ${size}px system-ui, sans-serif`;
     const w = ctx.measureText(str).width;
     const rect = { x: x - w / 2 - 4, y: y - size / 2 - 4, w: w + 8, h: size + 8 };
+    const visW = Math.min(rect.x + rect.w, VIEW.width) - Math.max(rect.x, 0);
+    const visH = Math.min(rect.y + rect.h, VIEW.height) - Math.max(rect.y, 0);
+    if (visW * 2 <= rect.w || visH * 2 <= rect.h) return true;
     if (rectsOverlap(rect, LABEL_HUD_RECT)) return true;
     if (rectsOverlap(rect, MINIMAP_RECT)) return true;
     if (logRect && rectsOverlap(rect, logRect)) return true;
@@ -608,6 +621,13 @@ export function createRenderer(canvas) {
     text('WASD / ARROWS thrust      SHIFT boost      SPACE hold to scan', VIEW.width / 2, 478, 14, COLORS.text, 'center');
     text('E dock      CLICK map: autopilot      C contracts      L log      H help', VIEW.width / 2, 502, 14, COLORS.text, 'center');
     if (ui.best > 0) text(`Best survey: ${fmtCredits(ui.best)} earned`, VIEW.width / 2, 540, 14, COLORS.gold, 'center');
+    // The difficulty toggle lives here: H flips between standard and
+    // hard mode (flares sooner and hotter, engines drink faster).
+    // The mode survives into the run; the play-test asserts the toggle.
+    const modeText = ui.hard
+      ? 'Difficulty: HARD — flares strike sooner and harder, engines drink faster · press H for STANDARD'
+      : 'Difficulty: STANDARD · press H for HARD MODE';
+    text(modeText, VIEW.width / 2, 566, 14, ui.hard ? COLORS.amber : COLORS.dim, 'center');
     const pulse = 0.6 + 0.4 * Math.sin(ui.time * 4);
     ctx.globalAlpha = pulse;
     text('— ENTER or CLICK to launch —', VIEW.width / 2, 590, 20, '#ffffff', 'center', 'bold');
@@ -632,7 +652,10 @@ export function createRenderer(canvas) {
     buttons.push({ id: 'refuel', x: bx, y, w: 290, h: 40, label: `Refuel — ${fuelCost} cr`, disabled: fuelMissing <= 0.01 || ship.credits < 1 });
     buttons.push({ id: 'repair', x: bx + 310, y, w: 290, h: 40, label: `Repair hull — ${Math.ceil((100 - ship.hull) * 2)} cr`, disabled: ship.hull >= 100 || ship.credits < 2 });
     y += 54;
-    const cargoValue = Object.keys(RESOURCES).reduce((sum, k) => sum + Math.floor(ship.cargo[k]) * RESOURCES[k].price, 0);
+    // The sell price at this station: its favourite cargo pays 1.5x
+    // (Cinder Dock buys titanium, Zephyr Rig helium-3, Tethys
+    // Anchorage star coral), so the button shows what sellAll() pays.
+    const cargoValue = cargoSellValue(state.dockedAt, ship.cargo);
     buttons.push({ id: 'sell', x: bx, y, w: 290, h: 40, label: `Sell all cargo — ${cargoValue} cr`, disabled: cargoValue <= 0 });
     buttons.push({ id: 'undock', x: bx + 310, y, w: 290, h: 40, label: 'Undock (E)', disabled: false });
     y += 56;
@@ -659,12 +682,22 @@ export function createRenderer(canvas) {
     text(`▣ ${station.name}`, VIEW.width / 2, 152, 28, '#7fe7ff', 'center', 'bold');
     text(station.blurb, VIEW.width / 2, 184, 14, COLORS.dim, 'center');
     text(`Credits ${fmtCredits(state.ship.credits)}   ·   Cargo ${Math.floor(ui.cargoUsed)}/${ui.cargoMax}   ·   Fuel ${Math.floor(state.ship.fuel)}/${ui.maxFuel}   ·   Hull ${Math.floor(state.ship.hull)}/100`, VIEW.width / 2, 214, 14, COLORS.text, 'center');
-    // The station's discount, if it has one.
+    // The station's perks, if it has any: an upgrade discount and/or
+    // a cargo buy premium, on one line so the button rows below never
+    // move (the soak driver clicks them by position).
+    const perks = [];
     if (station.discount) {
       const discountedId = Object.keys(station.discount)[0];
       const discounted = UPGRADES.find((u) => u.id === discountedId);
       const pct = Math.round((1 - station.discount[discountedId]) * 100);
-      text(`Station discount: ${discounted.name} −${pct}% here`, VIEW.width / 2, 240, 13, COLORS.gold, 'center');
+      perks.push(`${discounted.name} −${pct}% here`);
+    }
+    if (station.buy) {
+      const buyKey = Object.keys(station.buy)[0];
+      perks.push(`pays ×${station.buy[buyKey]} for ${RESOURCES[buyKey].name}`);
+    }
+    if (perks.length > 0) {
+      text(`Station perks: ${perks.join(' · ')}`, VIEW.width / 2, 240, 13, COLORS.gold, 'center');
     }
     // Contracts progress line.
     const done = state.contracts.filter((c) => c.done).length;
@@ -713,14 +746,16 @@ export function createRenderer(canvas) {
   function drawHelp() {
     ctx.fillStyle = 'rgba(3, 5, 12, 0.6)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-    panel(VIEW.width / 2 - 320, 130, 640, 480, 0.94);
+    panel(VIEW.width / 2 - 320, 110, 640, 520, 0.94);
     text('HOW TO EXPLORE', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     const lines = [
       ['Goal', 'Chart all 13 planets, find the Starfall Relic, dock at Meridian Gate.'],
       ['Fly', 'WASD or arrows thrust. SHIFT boosts (drinks fuel). Click the map to autopilot.'],
       ['Scan', 'Fly within range of a planet or anomaly and hold SPACE until the ring closes.'],
       ['Fuel', 'Thrust and boost burn fuel. Refuel at stations — or scoop helium-3 near Zephyr.'],
-      ['Cargo', 'Scans pay in resources. Sell them at any station; some contracts want them aboard.'],
+      ['Cargo', 'Scans pay in resources. Sell them at any station;'],
+      ['', 'Cinder Dock pays ×1.5 for titanium, Zephyr Rig ×1.5 for helium-3,'],
+      ['', 'Tethys Anchorage ×1.5 for star coral. Some contracts want cargo aboard.'],
       ['Hazards', 'Asteroids dent the hull. Solar flares burn ships near the star. Dock to repair.'],
       ['Upgrades', 'Dock to buy engines, scanners, cargo, shields,'],
       ['', 'tanks, scoops, tractor beams and afterburners. Some stations discount them:'],
@@ -728,11 +763,11 @@ export function createRenderer(canvas) {
       ['Keys', 'P pause · M mute · C contracts · L log · H help · R restart · E dock/undock'],
     ];
     lines.forEach(([head, body], i) => {
-      const y = 205 + i * 38;
+      const y = 205 + i * 34;
       text(head, VIEW.width / 2 - 290, y, 15, COLORS.cyan, 'left', 'bold');
       text(body, VIEW.width / 2 - 190, y, 13, COLORS.text, 'left');
     });
-    text('H or ESC to close', VIEW.width / 2, 580, 13, COLORS.dim, 'center');
+    text('H or ESC to close', VIEW.width / 2, 600, 13, COLORS.dim, 'center');
   }
 
   function drawStats(state, ui, y0) {
@@ -805,7 +840,18 @@ export function createRenderer(canvas) {
       else if (screen === SCREEN_OVER) titleRect = { x: 200, y: 116, w: 880, h: 104 };
       else if (screen === SCREEN_PAUSED) titleRect = { x: 340, y: 326, w: 600, h: 104 };
       else titleRect = null;
-      panelRect = screen === SCREEN_VICTORY ? { x: 360, y: 200, w: 560, h: 400 } : null;
+      // Every full-screen panel hides world labels behind it, like the
+      // victory stats panel already did: the docked, contracts, log
+      // and help panels are all drawn over the dimmed world, and the
+      // game-over stats panel is the same 0.88-alpha panel as the
+      // victory one. The rects match the panels drawn below.
+      if (screen === SCREEN_VICTORY) panelRect = { x: 360, y: 200, w: 560, h: 400 };
+      else if (screen === SCREEN_OVER) panelRect = { x: 360, y: 230, w: 560, h: 400 };
+      else if (screen === SCREEN_DOCKED) panelRect = { x: 320, y: 120, w: 640, h: 600 };
+      else if (screen === SCREEN_CONTRACTS) panelRect = { x: 320, y: 130, w: 640, h: 480 };
+      else if (screen === SCREEN_LOG) panelRect = { x: 280, y: 90, w: 720, h: 620 };
+      else if (screen === SCREEN_HELP) panelRect = { x: 320, y: 110, w: 640, h: 520 };
+      else panelRect = null;
       drawnLabels = [];
       lastScanText = null;
       drawWorld(state, cam, time);

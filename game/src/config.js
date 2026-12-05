@@ -69,6 +69,15 @@ export const ASTEROID = { damage: 4, minR: 10, maxR: 26, invuln: 1.5 };
 // Solar flares: a warning, then a burn near the star.
 export const FLARE = { firstAt: 45, every: 50, warn: 5, duration: 4, dangerRadius: 950, dps: 5 };
 
+// Hard mode (toggled with H on the title screen): the same flare
+// fields, sooner and hotter, and engines that drink fuel faster. The
+// warn time and flare duration are shared with standard mode, and
+// nothing else changes — same worlds, same win condition.
+export const HARD = {
+  thrustFuel: 2.0, boostFuel: 18,
+  firstAt: 30, every: 40, dangerRadius: 1100, dps: 8,
+};
+
 // Money: what scanning pays, what fuel and repairs cost.
 export const ECONOMY = {
   scanCredits: 60,

@@ -90,6 +90,14 @@ window.__game = {
   flarePhase() {
     return world.state.flare.phase;
   },
+  // Hard mode, for the play-test: the title-screen H toggle and the
+  // flare/fuel effects it switches on.
+  hardMode() {
+    return world.hardMode();
+  },
+  setHardMode(on) {
+    world.setHardMode(on);
+  },
   // The HUD slots the last frame drew (measured ends of each slot).
   hudLayout() {
     return renderer.hudLayout();
@@ -113,6 +121,7 @@ function runShot(name) {
     renderer.draw(world.state, screen, {
       time: world.state.seedTime,
       best: scene.best,
+      hard: world.hardMode(),
       muted: false,
       cargoUsed: world.cargoUsed(),
       cargoMax: world.cargoMax(),
@@ -148,6 +157,7 @@ function runGame() {
     return {
       time: world.state.seedTime,
       best,
+      hard: world.hardMode(),
       muted: audio.isMuted(),
       cargoUsed: world.cargoUsed(),
       cargoMax: world.cargoMax(),
@@ -243,6 +253,15 @@ function runGame() {
       return;
     }
     if (screen === SCREEN_TITLE) {
+      // H flips the difficulty here (it opens help in play, but there
+      // is no help overlay on the title screen): hard mode brings
+      // faster, hotter flares and thirstier engines, and it survives
+      // into the run.
+      if (actions & ACTION_HELP) {
+        world.setHardMode(!world.hardMode());
+        announce(world.hardMode() ? 'Hard mode on: faster flares, thirstier engines.' : 'Standard mode.');
+        return;
+      }
       if (actions & ACTION_CONFIRM) startGame();
       return;
     }
