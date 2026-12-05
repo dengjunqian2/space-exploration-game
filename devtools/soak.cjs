@@ -42,6 +42,42 @@ async function main() {
 
   const start = Date.now();
   let lastReport = 0;
+
+  // The nearest station to a point, with its distance.
+  function nearestStation(snap, x, y) {
+    return snap.stations.reduce((best, s) => {
+      const d = Math.hypot(s.x - x, s.y - y);
+      return !best || d < best.d ? { ...s, d } : best;
+    }, null);
+  }
+
+  // The fuel a leg needs: the trip to (tx, ty) plus the trip from
+  // there to the nearest station, at ~220 u/s burning ~2.2 fuel/s,
+  // plus a 15-fuel reserve for braking drift. v4 only docked when
+  // fuel fell under 25, so the ship sometimes had to limp home on
+  // fumes after a far scan; checking before the leg is cheaper.
+  function fuelForLeg(snap, tx, ty) {
+    const toTarget = Math.hypot(tx - snap.ship.x, ty - snap.ship.y);
+    const station = nearestStation(snap, tx, ty);
+    return (toTarget + station.d) * 0.01 + 15;
+  }
+
+  // Steer to the nearest station and dock when close. Returns true
+  // once the dock key was pressed.
+  async function goDock(snap) {
+    const station = nearestStation(snap, snap.ship.x, snap.ship.y);
+    const d = Math.hypot(station.x - snap.ship.x, station.y - snap.ship.y);
+    if (d < 160) {
+      await setKeys(new Set());
+      await page.keyboard.press('KeyE');
+      await sleep(300);
+      return true;
+    }
+    await setKeys(steerKeys(snap.ship, station.x, station.y, false));
+    await sleep(250);
+    return false;
+  }
+
   while (Date.now() - start < SECONDS * 1000) {
     const snap = await page.evaluate(() => {
       const ship = window.__game.ship;
@@ -71,19 +107,7 @@ async function main() {
     }
     // Low fuel or a battered hull: head for the nearest station and dock.
     if (snap.ship.fuel < 25 || snap.ship.hull < 45) {
-      const station = snap.stations.reduce((best, s) => {
-        const d = Math.hypot(s.x - snap.ship.x, s.y - snap.ship.y);
-        return !best || d < best.d ? { ...s, d } : best;
-      }, null);
-      const d = Math.hypot(station.x - snap.ship.x, station.y - snap.ship.y);
-      if (d < 160) {
-        await setKeys(new Set());
-        await page.keyboard.press('KeyE');
-        await sleep(300);
-        continue;
-      }
-      const want = steerKeys(snap.ship, station.x, station.y);
-      await setKeys(want);
+      await goDock(snap);
       await sleep(250);
       continue;
     }
@@ -104,6 +128,12 @@ async function main() {
         return { x: a.x, y: a.y, found: a.found };
       });
       if (relic.found) break;
+      // Proactive docking before the relic leg, as for planets below.
+      if (snap.ship.fuel < fuelForLeg(snap, relic.x, relic.y)) {
+        await goDock(snap);
+        await sleep(250);
+        continue;
+      }
       const d = Math.hypot(relic.x - snap.ship.x, relic.y - snap.ship.y);
       if (d < 150) {
         await setKeys(scanKeys(snap.ship));
@@ -114,6 +144,13 @@ async function main() {
       continue;
     }
     const d = Math.hypot(target.x - snap.ship.x, target.y - snap.ship.y) - target.r;
+    // Proactive docking: only start the leg if the tank covers it
+    // AND the trip to a station from the far end, with reserve.
+    if (snap.ship.fuel < fuelForLeg(snap, target.x, target.y)) {
+      await goDock(snap);
+      await sleep(250);
+      continue;
+    }
     // Scan while the surface distance is under 200: the game's scan
     // range is 250, so 200 leaves margin for braking drift, and the
     // ship no longer has to sit exactly on the stand-off point (v2

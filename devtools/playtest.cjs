@@ -403,7 +403,153 @@ async function main() {
   await sleep(300);
   check('E undocks from Cinder Dock', (await g(() => window.__game.state)) === 'play');
 
-  // 16. No errors, no failed or external requests.
+  // 16. The v5 label fixes: world labels hide behind every full-screen
+  // panel, and a label half or more off the screen is not drawn.
+  // Park the ship by Meridian Gate, whose label sits at screen
+  // (640, 354) — inside every panel rect below.
+  const home4 = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), home4);
+  await page.keyboard.press('KeyE');
+  await sleep(400);
+  const behindRect = (labels, rect) => labels.filter((l) => {
+    const r = toRect(l);
+    return r.x < rect.x + rect.w && r.x + r.w > rect.x && r.y < rect.y + rect.h && r.y + r.h > rect.y;
+  });
+  const dockedLabels = await g(() => window.__game.debugLabels().labels);
+  const behindDocked = behindRect(dockedLabels, { x: 320, y: 120, w: 640, h: 600 });
+  check('no label behind the docked panel', behindDocked.length === 0, behindDocked.map((l) => l.text).join(', ') || 'none');
+  await page.keyboard.press('KeyE');
+  await sleep(300);
+  check('E undocks after the docked-panel check', (await g(() => window.__game.state)) === 'play');
+  await page.keyboard.press('KeyC');
+  await sleep(200);
+  const contractsLabels = await g(() => window.__game.debugLabels().labels);
+  const behindContracts = behindRect(contractsLabels, { x: 320, y: 130, w: 640, h: 480 });
+  check('no label behind the contracts panel', behindContracts.length === 0, behindContracts.map((l) => l.text).join(', ') || 'none');
+  await page.keyboard.press('KeyC');
+  await sleep(200);
+  await page.keyboard.press('KeyL');
+  await sleep(200);
+  const logLabels = await g(() => window.__game.debugLabels().labels);
+  const behindLog = behindRect(logLabels, { x: 280, y: 90, w: 720, h: 620 });
+  check('no label behind the log panel', behindLog.length === 0, behindLog.map((l) => l.text).join(', ') || 'none');
+  await page.keyboard.press('Escape');
+  await sleep(200);
+  await page.keyboard.press('KeyH');
+  await sleep(200);
+  const helpLabels = await g(() => window.__game.debugLabels().labels);
+  const behindHelp = behindRect(helpLabels, { x: 320, y: 110, w: 640, h: 520 });
+  check('no label behind the help panel', behindHelp.length === 0, behindHelp.map((l) => l.text).join(', ') || 'none');
+  await page.keyboard.press('KeyH');
+  await sleep(200);
+  check('H closes help after the panel check', (await g(() => window.__game.state)) === 'play');
+
+  // 16e. The game-over stats panel hides labels too: die on a rock,
+  // then park the ship so Auralis's label lands inside the panel.
+  await g(() => {
+    window.__game.ship.hull = 1;
+    window.__game.ship.invuln = 0;
+    const r = window.__game.world.asteroids[0];
+    window.__game.debug.teleport(r.x, r.y);
+  });
+  await waitFor(page, () => window.__game.state === 'over', 8000, 'game over');
+  check('asteroid strike ends the run', true);
+  const auralis3 = await g(() => { const p = window.__game.debug.planet('auralis'); return { x: p.x, y: p.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y - 200), auralis3);
+  await sleep(300);
+  const overLabels = await g(() => window.__game.debugLabels().labels);
+  const behindOver = behindRect(overLabels, { x: 360, y: 230, w: 560, h: 400 });
+  check('no label behind the game-over stats panel', behindOver.length === 0, behindOver.map((l) => l.text).join(', ') || 'none');
+  await page.keyboard.press('KeyR');
+  await sleep(400);
+  check('R restarts after game over', (await g(() => window.__game.state)) === 'play' && (await g(() => window.__game.charted)) === 0);
+
+  // 16f. Station buy prices: Cinder Dock pays 1.5x for titanium,
+  // Zephyr Rig 1.5x for helium-3, Tethys Anchorage 1.5x for star
+  // coral, Meridian Gate pays the list price. Fresh state after the
+  // restart; give the ship credits and cargo, dock, sell, compare.
+  await g(() => window.__game.debug.giveCredits(2000));
+  async function sellAt(stationId) {
+    const s = await g((id) => { const st = window.__game.debug.station(id); return { x: st.x, y: st.y }; }, stationId);
+    await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), s);
+    await page.keyboard.press('KeyE');
+    await sleep(400);
+    const before = await g(() => window.__game.ship.credits);
+    await page.mouse.click(640 - 300 + 145, 354 + 20);
+    await sleep(300);
+    const after = await g(() => window.__game.ship.credits);
+    await page.keyboard.press('KeyE');
+    await sleep(300);
+    return after - before;
+  }
+  await g(() => { window.__game.debug.setCargo('titanium', 10); window.__game.debug.setCargo('helium', 10); });
+  const cinderGain = await sellAt('cinder-dock');
+  check('Cinder Dock pays 1.5x for titanium', cinderGain === 180, `gain ${cinderGain} (10 Ti × 9 + 10 He3 × 9)`);
+  await g(() => { window.__game.debug.setCargo('titanium', 10); window.__game.debug.setCargo('helium', 10); });
+  const meridianGain = await sellAt('meridian');
+  check('Meridian Gate pays the list price', meridianGain === 150, `gain ${meridianGain} (10 Ti × 6 + 10 He3 × 9)`);
+  await g(() => { window.__game.debug.setCargo('helium', 10); });
+  const zephyrGain = await sellAt('zephyr-rig');
+  check('Zephyr Rig pays 1.5x for helium-3', zephyrGain === 135, `gain ${zephyrGain} (10 He3 × 13.5)`);
+  await g(() => { window.__game.debug.setCargo('coral', 10); });
+  const anchorageGain = await sellAt('anchorage');
+  check('Tethys Anchorage pays 1.5x for star coral', anchorageGain === 210, `gain ${anchorageGain} (10 Coral × 21)`);
+
+  // 16g. A label half or more off the screen is not drawn: find the
+  // Monolith of Kess so its name label draws, then park the ship so
+  // the label sits at the left edge (its centre is at screen x = 0,
+  // half the label off-screen), and the same label fully on-screen
+  // still draws.
+  await g(() => window.__game.debug.findAnomaly('monolith'));
+  const kess = await g(() => { const a = window.__game.debug.anomaly('monolith'); return { x: a.x, y: a.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x + 640, y), kess);
+  await sleep(300);
+  const edgeLabels = await g(() => window.__game.debugLabels().labels);
+  check('half-off-screen label is hidden', !edgeLabels.some((l) => l.text === 'Monolith of Kess'), `labels: ${edgeLabels.map((l) => l.text).join(', ')}`);
+  await g(({ x, y }) => window.__game.debug.teleport(x + 580, y), kess);
+  await sleep(300);
+  const inLabels = await g(() => window.__game.debugLabels().labels);
+  check('fully on-screen label still draws', inLabels.some((l) => l.text === 'Monolith of Kess'), `labels: ${inLabels.map((l) => l.text).join(', ')}`);
+
+  // 16h. Hard mode: H on the title screen toggles it, and a hard run
+  // starts its first flare at 30 s (not 45 s) and burns thrust fuel
+  // faster (2.0/s, not 1.4/s).
+  await page.goto(BASE + '?seed=7', { waitUntil: 'load' });
+  await sleep(600);
+  check('title shows after reload', (await g(() => window.__game.state)) === 'title');
+  await page.keyboard.press('KeyH');
+  await sleep(200);
+  check('H turns hard mode on', (await g(() => window.__game.hardMode())) === true);
+  await page.keyboard.press('KeyH');
+  await sleep(200);
+  check('H turns hard mode off again', (await g(() => window.__game.hardMode())) === false);
+  await page.keyboard.press('KeyH');
+  await sleep(200);
+  check('H turns hard mode back on', (await g(() => window.__game.hardMode())) === true);
+  await page.keyboard.press('Enter');
+  await sleep(300);
+  check('hard run starts its first flare at 30 s', (await g(() => window.__game.world.flare.nextAt)) === 30, `nextAt ${await g(() => window.__game.world.flare.nextAt)}`);
+  const fuelH0 = await g(() => window.__game.ship.fuel);
+  await page.keyboard.down('ArrowRight');
+  await sleep(1000);
+  await page.keyboard.up('ArrowRight');
+  const fuelH1 = await g(() => window.__game.ship.fuel);
+  const burnHard = fuelH0 - fuelH1;
+  // The same 1 s thrust burn in standard mode, for the ratio.
+  await page.goto(BASE + '?seed=7', { waitUntil: 'load' });
+  await sleep(600);
+  await page.keyboard.press('Enter');
+  await sleep(300);
+  check('standard run starts its first flare at 45 s', (await g(() => window.__game.world.flare.nextAt)) === 45, `nextAt ${await g(() => window.__game.world.flare.nextAt)}`);
+  const fuelS0 = await g(() => window.__game.ship.fuel);
+  await page.keyboard.down('ArrowRight');
+  await sleep(1000);
+  await page.keyboard.up('ArrowRight');
+  const fuelS1 = await g(() => window.__game.ship.fuel);
+  const burnStandard = fuelS0 - fuelS1;
+  check('hard mode burns thrust fuel faster', burnHard > burnStandard * 1.25, `burn ${burnStandard.toFixed(2)} -> ${burnHard.toFixed(2)}`);
+
+  // 17. No errors, no failed or external requests.
   check('no console/page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
   check('no failed requests', failedRequests.length === 0, failedRequests.join(', '));
   check('no external requests', externalRequests.length === 0, externalRequests.join(', '));
