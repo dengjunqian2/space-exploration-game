@@ -181,9 +181,9 @@ function victory(world) {
       extra += 1;
     }
   }
-  // 13 charted planets + the relic + 11 extra anomalies = 25 discoveries.
-  world.state.stats.discoveries = 25;
-  world.state.stats.scans = 13;
+  // 14 charted planets + the relic + 11 extra anomalies = 26 discoveries.
+  world.state.stats.discoveries = 26;
+  world.state.stats.scans = 14;
   world.state.stats.creditsEarned = 3900;
   ship.credits = 3900;
   ship.cargo.titanium = 12;

@@ -1,4 +1,4 @@
-// Starfall Frontier — all the content: the thirteen worlds of the Vela
+// Starfall Frontier — all the content: the fourteen worlds of the Vela
 // Reach, its four stations, sixteen anomaly sites, fourteen contracts and
 // the lore the exploration log quotes. Nothing here is copied from
 // another game: every name, place and line is written for this system.
@@ -100,6 +100,20 @@ export const PLANETS = [
     blurb: 'A night world beyond the far edge. Its dark clouds hide old wreckage.',
     lore: 'Nocturne never sees its sun at all. Its clouds are helium and shadow, and the wreckage under them predates every colony.',
   },
+  {
+    // Wisp is a moon, not a planet: it circles Zephyr instead of the
+    // star, so it has no orbit around Vela Prime of its own. A 14th
+    // world past Nocturne is impossible — orbit 2200 is the in-world
+    // maximum (the ship clamps to y 4320) — so the Reach grows inward,
+    // around the gas giant. Wisp rides 150 units off Zephyr's centre,
+    // just clear of the giant's cloud tops (r 92), and drifts slowly
+    // enough (3 u/s) that a scan can hold it.
+    id: 'wisp', name: 'Wisp', moonOf: 'zephyr', moonOrbit: 150, moonAngle: 1.0, moonRate: 0.02, r: 30,
+    colors: ['#c9d8e8', '#8fa8c4', '#e8f0f8'],
+    yields: { helium: 8, ice: 4 },
+    blurb: 'A captured ice moon in Zephyr’s shadow. Its caves hold helium and old wreckage.',
+    lore: 'Wisp was a comet once, caught by Zephyr’s pull. Its ice caves are cold, dark, and full of helium.',
+  },
 ];
 
 // Stations: where you dock, refuel, repair, sell cargo, buy upgrades
@@ -197,7 +211,7 @@ export const CONTRACTS = [
   { id: 'cartographer', name: 'Cartographer', type: 'chart', count: 3, reward: 200, desc: 'Chart any 3 planets.' },
   { id: 'journeyman', name: 'Journeyman', type: 'chart', count: 5, reward: 300, desc: 'Chart any 5 planets.' },
   { id: 'full-survey', name: 'Full Survey', type: 'chart', count: 6, reward: 400, desc: 'Chart any 6 planets.' },
-  { id: 'system-master', name: 'System Master', type: 'chart', count: 13, reward: 1100, desc: 'Chart all 13 planets.' },
+  { id: 'system-master', name: 'System Master', type: 'chart', count: 14, reward: 1100, desc: 'Chart all 14 planets.' },
   { id: 'anomaly-hunter', name: 'Anomaly Hunter', type: 'anomalies', count: 8, reward: 400, desc: 'Find any 8 anomalies.' },
   { id: 'deep-survey', name: 'Deep Survey', type: 'anomalies', count: 12, reward: 600, desc: 'Find any 12 anomalies.' },
   { id: 'anomaly-master', name: 'Anomaly Master', type: 'anomalies', count: 16, reward: 800, desc: 'Find all 16 anomalies.' },
@@ -210,6 +224,19 @@ export const CONTRACTS = [
 ];
 
 export function planetPosition(planet, time) {
+  // A moon circles its host planet, not the star: Wisp rides around
+  // Zephyr, so its position is the host's position plus its own small
+  // orbit. The host's position is computed the same way, so a moon of
+  // a moon would work too — but there is only the one.
+  if (planet.moonOf) {
+    const host = PLANETS.find((p) => p.id === planet.moonOf);
+    const hostPos = planetPosition(host, time);
+    const angle = planet.moonAngle + time * (planet.moonRate ?? 0.02);
+    return {
+      x: hostPos.x + Math.cos(angle) * planet.moonOrbit,
+      y: hostPos.y + Math.sin(angle) * planet.moonOrbit,
+    };
+  }
   // Planets drift slowly around the star, so the map stays alive.
   const angle = planet.angle + time * 0.004;
   return {

@@ -7,7 +7,7 @@
 // anomalies, scoop helium-3 from the gas giant, dock at stations to
 // refuel, repair, sell cargo, buy upgrades and turn in contracts.
 // Hazards: asteroid belts that dent the hull, and solar flares that
-// burn anything too close to Vela Prime. Win: chart all thirteen planets,
+// burn anything too close to Vela Prime. Win: chart all fourteen planets,
 // find the Starfall Relic, and dock at Meridian Gate.
 import { ANOMALIES, CONTRACTS, PLANETS, STAR, STATIONS, anomalyPosition, cargoSellValue, planetPosition, stationDiscount, stationPosition } from './data.js';
 import { ASTEROID, BELTS, ECONOMY, FLARE, HARD, RESOURCES, SHIP, STEP, UPGRADES } from './config.js';
@@ -159,7 +159,7 @@ export function createWorld(random) {
     state.fuelWarned = false;
     state.hullWarned = false;
     updatePositions(0);
-    addLog('Launched from Meridian Gate. Chart the thirteen worlds of the Vela Reach.', 'info');
+    addLog('Launched from Meridian Gate. Chart the fourteen worlds of the Vela Reach.', 'info');
     addLog('Hold SPACE near a planet to scan it. Dock with E at a station.', 'info');
   }
 

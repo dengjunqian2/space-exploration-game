@@ -2,7 +2,7 @@
 // the exploration log, the minimap, and every screen. No images, no
 // assets: every picture is drawn in code on one canvas.
 import { COLORS, FLARE, SHIP, VIEW, WORLD } from './config.js';
-import { ANOMALIES, PLANETS, STAR, STATIONS, cargoSellValue, stationDiscount } from './data.js';
+import { ANOMALIES, PLANETS, STAR, STATIONS, cargoSellValue, planetPosition, stationDiscount } from './data.js';
 import { createRandom } from './random.js';
 import { RESOURCES, UPGRADES } from './config.js';
 
@@ -41,6 +41,14 @@ const MINIMAP_RECT = { x: VIEW.width - 220 - 12, y: VIEW.height - 150 - 12, w: 2
 const LABEL_HUD_RECT = { x: 12, y: 12, w: 740, h: 76 };
 let logRect = null;
 let titleRect = null;
+// The hint banner (y 92–124) and the toast banner (y 132–166), both
+// centred: they are drawn over the world after it, so a world glyph
+// under one ghosts through it just like a label under a panel. They
+// are computed per frame in draw(), before the world is drawn, from
+// the same hint text drawHint() will paint — so the glyph check and
+// the painted banner always agree on the rect.
+let hintRect = null;
+let toastRect = null;
 // The victory stats panel (360, 200, 560, 400): it is only 0.88
 // alpha, so a world label under it ghosts through ("▣ Meridian Gate"
 // did exactly that in v3, despite the panel's own comment saying it
@@ -50,8 +58,12 @@ let titleRect = null;
 let panelRect = null;
 // The world labels the last frame actually drew, and the scan readout
 // (if any), for the play-test: { text, x, y, w, h } in screen space.
+// drawnGlyphs records the station ring glyphs actually drawn, and
+// lastHint the early-game controls hint, for the same reason.
 let drawnLabels = [];
+let drawnGlyphs = [];
 let lastScanText = null;
+let lastHint = null;
 
 function rectsOverlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -144,6 +156,32 @@ export function createRenderer(canvas) {
     drawnLabels.push({ text: str, x, y, w: w + 8, h: size + 8 });
   }
 
+  // True when a station's rotating ring glyph (a circle of radius r
+  // around (x, y)) would sit behind a panel or a banner. It is the
+  // same class of defect as a label ghosting through a panel: the ring
+  // and cross are drawn on the world, the banner and the log panel are
+  // drawn over it afterwards, and the glyph shows through (the station
+  // crosshair sat behind the flare banner in the v5 danger shot). The
+  // check covers every rect labelHidden covers, plus the hint and
+  // toast banners, which labelHidden does not know about.
+  function glyphHidden(x, y, r) {
+    const rect = { x: x - r - 4, y: y - r - 4, w: (r + 4) * 2, h: (r + 4) * 2 };
+    if (rectsOverlap(rect, LABEL_HUD_RECT)) return true;
+    if (rectsOverlap(rect, MINIMAP_RECT)) return true;
+    if (logRect && rectsOverlap(rect, logRect)) return true;
+    if (titleRect && rectsOverlap(rect, titleRect)) return true;
+    if (panelRect && rectsOverlap(rect, panelRect)) return true;
+    if (hintRect && rectsOverlap(rect, hintRect)) return true;
+    if (toastRect && rectsOverlap(rect, toastRect)) return true;
+    return false;
+  }
+
+  // Record a station ring glyph the frame actually drew, so the
+  // play-test can assert it never sits behind a banner or a panel.
+  function noteGlyph(name, x, y, r) {
+    drawnGlyphs.push({ kind: 'station-ring', text: name, x, y, w: (r + 4) * 2, h: (r + 4) * 2 });
+  }
+
   function cameraFor(ship) {
     const x = Math.max(VIEW.width / 2, Math.min(WORLD.width - VIEW.width / 2, ship.x));
     const y = Math.max(VIEW.height / 2, Math.min(WORLD.height - VIEW.height / 2, ship.y));
@@ -198,12 +236,28 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawOrbitRings(cam) {
+  function drawOrbitRings(cam, time) {
     ctx.strokeStyle = 'rgba(140, 170, 220, 0.13)';
     ctx.lineWidth = 1;
     for (const planet of PLANETS) {
+      // A moon has no orbit around the star: its ring circles its
+      // host planet instead (drawn below), so it must not get a
+      // star-centred ring at an undefined radius.
+      if (planet.moonOf) continue;
       ctx.beginPath();
       ctx.arc(STAR.x - cam.x, STAR.y - cam.y, planet.orbit, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // A moon's ring circles its host planet.
+    for (const planet of PLANETS) {
+      if (!planet.moonOf) continue;
+      const host = PLANETS.find((p) => p.id === planet.moonOf);
+      const hp = planetPosition(host, time);
+      const hx = hp.x - cam.x;
+      const hy = hp.y - cam.y;
+      if (hx < -planet.moonOrbit || hx > VIEW.width + planet.moonOrbit || hy < -planet.moonOrbit || hy > VIEW.height + planet.moonOrbit) continue;
+      ctx.beginPath();
+      ctx.arc(hx, hy, planet.moonOrbit, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
@@ -264,21 +318,29 @@ export function createRenderer(canvas) {
     const x = station.x - cam.x;
     const y = station.y - cam.y;
     if (x < -120 || x > VIEW.width + 120 || y < -120 || y > VIEW.height + 120) return;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(stateTime * 0.2);
-    ctx.strokeStyle = '#7fe7ff';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-34, 0);
-    ctx.lineTo(34, 0);
-    ctx.moveTo(0, -34);
-    ctx.lineTo(0, 34);
-    ctx.stroke();
-    ctx.restore();
+    // The rotating ring glyph hides behind a banner or a panel, like
+    // a label does: in the v5 danger shot the station crosshair sat
+    // behind the flare banner. The hub and the name label are drawn
+    // regardless — the hub is the station body, the label has its own
+    // hiding rule.
+    if (!glyphHidden(x, y, 38)) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(stateTime * 0.2);
+      ctx.strokeStyle = '#7fe7ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-34, 0);
+      ctx.lineTo(34, 0);
+      ctx.moveTo(0, -34);
+      ctx.lineTo(0, 34);
+      ctx.stroke();
+      ctx.restore();
+      noteGlyph(station.name, x, y, 38);
+    }
     ctx.fillStyle = '#0a2036';
     ctx.beginPath();
     ctx.arc(x, y, 12, 0, Math.PI * 2);
@@ -451,7 +513,7 @@ export function createRenderer(canvas) {
       h: logEntries.length * 20 + 34,
     };
     drawStarfield(cam, time);
-    drawOrbitRings(cam);
+    drawOrbitRings(cam, time);
     drawSun(cam, state, time);
     for (const planet of state.planets) drawPlanet(cam, planet);
     for (const station of state.stations) drawStation(cam, station);
@@ -466,7 +528,7 @@ export function createRenderer(canvas) {
     text(`◈ ${fmtCredits(ship.credits)}`, 26, 30, 17, COLORS.gold, 'left', 'bold');
     const charted = state.planets.filter((p) => p.charted).length;
     const contractsDone = state.contracts.filter((c) => c.done).length;
-    const planetsText = `Planets ${charted}/13`;
+    const planetsText = `Planets ${charted}/${PLANETS.length}`;
     const contractsText = `Contracts ${contractsDone}/14`;
     const timeText = `Time ${fmtTime(state.time)}`;
     // Row 2 is three fixed columns, so the clock has its own slot and
@@ -572,22 +634,26 @@ export function createRenderer(canvas) {
     text('VELA REACH', mx + 8, my + 12, 10, COLORS.dim, 'left', 'bold');
   }
 
-  function drawHint(state, ui) {
+  // The hint line for this frame, or null/'' when none shows. Factored
+  // out of drawHint so draw() can compute the hint banner's rect before
+  // the world is drawn — the station ring glyphs hide behind it.
+  function hintFor(state, ui) {
     const ship = state.ship;
-    let hint = null;
-    if (state.flare.phase === 'warn') hint = '⚠ SOLAR FLARE INCOMING — keep clear of Vela Prime!';
-    else if (state.flare.phase === 'active') hint = '⚠ SOLAR FLARE — too close to the star burns the hull!';
-    else if (state.won && !state.winFiled) hint = '★ Grand Survey complete — dock at Meridian Gate to file it!';
-    else if (state.dockedAt) hint = '';
-    else {
-      const station = ui.nearStation;
-      if (station) hint = `Press E to dock at ${station.name}`;
-      else if (ship.scanning) hint = `Scanning ${ship.scanning.target.name}… keep holding SPACE`;
-      else if (ui.nearScan) hint = `Hold SPACE to scan ${ui.nearScan.target.name}`;
-      else if (ui.nearAnomaly) hint = `Hold SPACE to investigate the anomaly`;
-    }
+    if (state.flare.phase === 'warn') return '⚠ SOLAR FLARE INCOMING — keep clear of Vela Prime!';
+    if (state.flare.phase === 'active') return '⚠ SOLAR FLARE — too close to the star burns the hull!';
+    if (state.won && !state.winFiled) return '★ Grand Survey complete — dock at Meridian Gate to file it!';
+    if (state.dockedAt) return '';
+    const station = ui.nearStation;
+    if (station) return `Press E to dock at ${station.name}`;
+    if (ship.scanning) return `Scanning ${ship.scanning.target.name}… keep holding SPACE`;
+    if (ui.nearScan) return `Hold SPACE to scan ${ui.nearScan.target.name}`;
+    if (ui.nearAnomaly) return `Hold SPACE to investigate the anomaly`;
+    return null;
+  }
+
+  function drawHint(state, ui) {
+    const hint = hintFor(state, ui);
     if (hint) {
-      const w = ctx.measureText(hint).width;
       ctx.font = 'bold 15px system-ui, sans-serif';
       const tw = ctx.measureText(hint).width;
       panel(VIEW.width / 2 - tw / 2 - 16, 92, tw + 32, 32, 0.82);
@@ -600,7 +666,15 @@ export function createRenderer(canvas) {
       text(ui.toast.text, VIEW.width / 2, 149, 16, COLORS.gold, 'center', 'bold');
     }
     if (state.time < 12 && !state.dockedAt) {
-      text('WASD / arrows: thrust · SHIFT: boost · SPACE: scan · E: dock · C: contracts · L: log · H: help', VIEW.width / 2, VIEW.height - 176, 13, COLORS.dim, 'center');
+      // The controls hint sits above the log panel, never on its top
+      // edge: at a fixed y = height − 176 it ran along the panel
+      // border once the log grew to six entries (panel top 634, hint
+      // baseline 624). Anchored 16 px above the panel's top edge, the
+      // text clears it by 9.5 px at any log height; with no log at all
+      // it keeps the old spot.
+      const hintY = logRect ? logRect.y - 16 : VIEW.height - 176;
+      text('WASD / arrows: thrust · SHIFT: boost · SPACE: scan · E: dock · C: contracts · L: log · H: help', VIEW.width / 2, hintY, 13, COLORS.dim, 'center');
+      lastHint = { text: 'controls', x: VIEW.width / 2, y: hintY };
     }
   }
 
@@ -608,11 +682,11 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     text('STARFALL FRONTIER', VIEW.width / 2, 150, 64, '#dfe9f5', 'center', 'bold');
-    text('A survey ship. Thirteen worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
+    text('A survey ship. Fourteen worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
     text('Chart every planet of the Vela Reach, find the Starfall Relic,', VIEW.width / 2, 250, 16, COLORS.text, 'center');
     text('and file the survey at Meridian Gate — before your fuel runs out.', VIEW.width / 2, 274, 16, COLORS.text, 'center');
     panel(VIEW.width / 2 - 330, 310, 660, 190, 0.85);
-    text('THE VELA REACH — 13 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
+    text('THE VELA REACH — 14 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
     const names = state.planets.map((p) => p.name);
     text(names.slice(0, 7).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
     text(names.slice(7).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
@@ -749,7 +823,7 @@ export function createRenderer(canvas) {
     panel(VIEW.width / 2 - 320, 110, 640, 520, 0.94);
     text('HOW TO EXPLORE', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     const lines = [
-      ['Goal', 'Chart all 13 planets, find the Starfall Relic, dock at Meridian Gate.'],
+      ['Goal', 'Chart all 14 planets, find the Starfall Relic, dock at Meridian Gate.'],
       ['Fly', 'WASD or arrows thrust. SHIFT boosts (drinks fuel). Click the map to autopilot.'],
       ['Scan', 'Fly within range of a planet or anomaly and hold SPACE until the ring closes.'],
       ['Fuel', 'Thrust and boost burn fuel. Refuel at stations — or scoop helium-3 near Zephyr.'],
@@ -775,7 +849,7 @@ export function createRenderer(canvas) {
     const charted = state.planets.filter((p) => p.charted).length;
     const found = state.anomalies.filter((a) => a.found).length;
     const rows = [
-      `Planets charted  ${charted} / 13`,
+      `Planets charted  ${charted} / ${state.planets.length}`,
       `Anomalies found  ${found} / 16`,
       `Discoveries  ${stats.discoveries}`,
       `Contracts done  ${state.contracts.filter((c) => c.done).length} / 14`,
@@ -852,8 +926,26 @@ export function createRenderer(canvas) {
       else if (screen === SCREEN_LOG) panelRect = { x: 280, y: 90, w: 720, h: 620 };
       else if (screen === SCREEN_HELP) panelRect = { x: 320, y: 110, w: 640, h: 520 };
       else panelRect = null;
+      // The hint and toast banners are drawn over the world, so their
+      // rects must be known before the world is drawn: a station ring
+      // glyph under one would ghost through it. The rects are computed
+      // from the same hint text drawHint() will paint, with the same
+      // fonts, so the check and the painted banner always agree.
+      const hint = hintFor(state, ui);
+      if (hint) {
+        ctx.font = 'bold 15px system-ui, sans-serif';
+        const tw = ctx.measureText(hint).width;
+        hintRect = { x: VIEW.width / 2 - tw / 2 - 16, y: 92, w: tw + 32, h: 32 };
+      } else hintRect = null;
+      if (ui.toast && ui.toast.until > state.time) {
+        ctx.font = 'bold 16px system-ui, sans-serif';
+        const tw = ctx.measureText(ui.toast.text).width;
+        toastRect = { x: VIEW.width / 2 - tw / 2 - 16, y: 132, w: tw + 32, h: 34 };
+      } else toastRect = null;
       drawnLabels = [];
+      drawnGlyphs = [];
       lastScanText = null;
+      lastHint = null;
       drawWorld(state, cam, time);
       if (screen === SCREEN_TITLE) {
         drawTitle(state, ui);
@@ -894,8 +986,16 @@ export function createRenderer(canvas) {
     },
     // The world labels the last frame drew and the scan readout, for
     // the play-test to assert label placement (see VERIFICATION.md).
+    // Also the station ring glyphs drawn, the early-game controls
+    // hint, and the log panel's rect, for the same reason.
     debugLabels() {
-      return { labels: drawnLabels.slice(), scanText: lastScanText };
+      return {
+        labels: drawnLabels.slice(),
+        scanText: lastScanText,
+        glyphs: drawnGlyphs.slice(),
+        hint: lastHint,
+        logRect: logRect ? { ...logRect } : null,
+      };
     },
   };
 }
