@@ -94,6 +94,11 @@ window.__game = {
   hudLayout() {
     return renderer.hudLayout();
   },
+  // The world labels the last frame drew and the scan readout, for the
+  // play-test to assert label placement.
+  debugLabels() {
+    return renderer.debugLabels();
+  },
 };
 
 let screen = SCREEN_TITLE;
@@ -223,7 +228,7 @@ function runGame() {
     accumulator = 0;
     screen = SCREEN_PLAY;
     audio.launch();
-    announce('Playing. Chart the twelve worlds of the Vela Reach.');
+    announce('Playing. Chart the thirteen worlds of the Vela Reach.');
   }
 
   function handleActions() {

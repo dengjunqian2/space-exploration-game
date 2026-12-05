@@ -1,5 +1,5 @@
-// Starfall Frontier — all the content: the twelve worlds of the Vela
-// Reach, its four stations, sixteen anomaly sites, thirteen contracts and
+// Starfall Frontier — all the content: the thirteen worlds of the Vela
+// Reach, its four stations, sixteen anomaly sites, fourteen contracts and
 // the lore the exploration log quotes. Nothing here is copied from
 // another game: every name, place and line is written for this system.
 export const STAR = { x: 3200, y: 2200, r: 150, name: 'Vela Prime' };
@@ -91,6 +91,13 @@ export const PLANETS = [
     blurb: 'A twilight world past the far edge. Its dark side never sees the sun.',
     lore: 'Vesper is the last stop before the dark between stars. Old machines sleep in its dusk, and their relics still hum.',
   },
+  {
+    id: 'nocturne', name: 'Nocturne', orbit: 2200, angle: 2.0, r: 50,
+    colors: ['#2a1f4a', '#4a3a72', '#8f7fc9'],
+    yields: { relic: 2, helium: 8 },
+    blurb: 'A night world beyond the far edge. Its dark clouds hide old wreckage.',
+    lore: 'Nocturne never sees its sun at all. Its clouds are helium and shadow, and the wreckage under them predates every colony.',
+  },
 ];
 
 // Stations: where you dock, refuel, repair, sell cargo, buy upgrades
@@ -158,9 +165,10 @@ export const CONTRACTS = [
   { id: 'cartographer', name: 'Cartographer', type: 'chart', count: 3, reward: 200, desc: 'Chart any 3 planets.' },
   { id: 'journeyman', name: 'Journeyman', type: 'chart', count: 5, reward: 300, desc: 'Chart any 5 planets.' },
   { id: 'full-survey', name: 'Full Survey', type: 'chart', count: 6, reward: 400, desc: 'Chart any 6 planets.' },
-  { id: 'system-master', name: 'System Master', type: 'chart', count: 12, reward: 1000, desc: 'Chart all 12 planets.' },
+  { id: 'system-master', name: 'System Master', type: 'chart', count: 13, reward: 1100, desc: 'Chart all 13 planets.' },
   { id: 'anomaly-hunter', name: 'Anomaly Hunter', type: 'anomalies', count: 8, reward: 400, desc: 'Find any 8 anomalies.' },
   { id: 'deep-survey', name: 'Deep Survey', type: 'anomalies', count: 12, reward: 600, desc: 'Find any 12 anomalies.' },
+  { id: 'anomaly-master', name: 'Anomaly Master', type: 'anomalies', count: 16, reward: 800, desc: 'Find all 16 anomalies.' },
   { id: 'ore-haul', name: 'Ore Haul', type: 'deliver', resource: 'titanium', count: 40, reward: 300, desc: 'Dock carrying 40 Titanium.' },
   { id: 'ice-run', name: 'Ice Run', type: 'deliver', resource: 'ice', count: 30, reward: 250, desc: 'Dock carrying 30 Water Ice.' },
   { id: 'gas-harvest', name: 'Gas Harvest', type: 'deliver', resource: 'helium', count: 25, reward: 350, desc: 'Dock carrying 25 Helium-3.' },

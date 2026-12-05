@@ -21,10 +21,30 @@ const LOG_COLORS = { info: '#dfe9f5', discover: '#ffd76a', cargo: '#8dff9e', war
 // The screen-space panels that world labels must never sit behind: the
 // top HUD bar and the minimap (both drawn over the world, so a label
 // under them shows through as clutter). The log panel is computed per
-// frame in drawWorld and stored in `logRect` for the same check.
+// frame in drawWorld and stored in `logRect` for the same check. The
+// overlay title band (title, victory, game-over and paused screens) is
+// set per frame in draw() and stored in `titleRect`: those titles are
+// drawn on the dimmed world, not on a panel, so a label behind one
+// shows through the title text itself ("✓ Auralis" did exactly that
+// behind "GRAND SURVEY FILED" in v3).
 const HUD_RECT = { x: 12, y: 12, w: 740, h: 64 };
 const MINIMAP_RECT = { x: VIEW.width - 220 - 12, y: VIEW.height - 150 - 12, w: 220, h: 150 };
+// The HUD bar plus a 12 px clearance band under it: a label sitting
+// right at the bar's bottom edge reads as clutter even without
+// touching the bar (Vela Prime's label did exactly that in v3).
+const LABEL_HUD_RECT = { x: 12, y: 12, w: 740, h: 76 };
 let logRect = null;
+let titleRect = null;
+// The victory stats panel (360, 200, 560, 400): it is only 0.88
+// alpha, so a world label under it ghosts through ("▣ Meridian Gate"
+// did exactly that in v3, despite the panel's own comment saying it
+// stops labels bleeding through). Labels hide behind it like any
+// other panel.
+let panelRect = null;
+// The world labels the last frame actually drew, and the scan readout
+// (if any), for the play-test: { text, x, y, w, h } in screen space.
+let drawnLabels = [];
+let lastScanText = null;
 
 function rectsOverlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -89,15 +109,26 @@ export function createRenderer(canvas) {
   }
 
   // True when a centred world label at (x, y) would sit behind the HUD,
-  // the minimap or the log panel. The caller skips drawing it instead.
+  // the minimap, the log panel, an overlay title band or the victory
+  // stats panel. The caller skips drawing it instead.
   function labelHidden(x, y, str, size, weight) {
     ctx.font = `${weight || 'normal'} ${size}px system-ui, sans-serif`;
     const w = ctx.measureText(str).width;
     const rect = { x: x - w / 2 - 4, y: y - size / 2 - 4, w: w + 8, h: size + 8 };
-    if (rectsOverlap(rect, HUD_RECT)) return true;
+    if (rectsOverlap(rect, LABEL_HUD_RECT)) return true;
     if (rectsOverlap(rect, MINIMAP_RECT)) return true;
     if (logRect && rectsOverlap(rect, logRect)) return true;
+    if (titleRect && rectsOverlap(rect, titleRect)) return true;
+    if (panelRect && rectsOverlap(rect, panelRect)) return true;
     return false;
+  }
+
+  // Record a world label the frame actually drew, with its measured
+  // rect, so the play-test can assert label placement.
+  function noteLabel(str, x, y, size, weight) {
+    ctx.font = `${weight || 'normal'} ${size}px system-ui, sans-serif`;
+    const w = ctx.measureText(str).width;
+    drawnLabels.push({ text: str, x, y, w: w + 8, h: size + 8 });
   }
 
   function cameraFor(ship) {
@@ -145,7 +176,13 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(sx, sy, STAR.r, 0, Math.PI * 2);
     ctx.fill();
-    text(STAR.name, sx, sy + STAR.r + 18, 13, '#ffd76a', 'center', 'bold');
+    // The star's label hides like any other world label: when Vela
+    // Prime is near the top of the frame its name used to sit right at
+    // the HUD bar's bottom edge.
+    if (!labelHidden(sx, sy + STAR.r + 18, STAR.name, 13, 'bold')) {
+      text(STAR.name, sx, sy + STAR.r + 18, 13, '#ffd76a', 'center', 'bold');
+      noteLabel(STAR.name, sx, sy + STAR.r + 18, 13, 'bold');
+    }
   }
 
   function drawOrbitRings(cam) {
@@ -202,9 +239,11 @@ export function createRenderer(canvas) {
     const label = planet.charted ? `✓ ${planet.name}` : planet.name;
     if (!labelHidden(x, y - planet.r - 16, label, 13, 'bold')) {
       text(label, x, y - planet.r - 16, 13, labelColor, 'center', 'bold');
+      noteLabel(label, x, y - planet.r - 16, 13, 'bold');
     }
     if (!planet.charted && !labelHidden(x, y - planet.r - 2, 'UNSCANNED', 10)) {
       text('UNSCANNED', x, y - planet.r - 2, 10, COLORS.dim, 'center');
+      noteLabel('UNSCANNED', x, y - planet.r - 2, 10);
     }
   }
 
@@ -236,6 +275,7 @@ export function createRenderer(canvas) {
     const stationLabel = `▣ ${station.name}`;
     if (!labelHidden(x, y - 46, stationLabel, 13, 'bold')) {
       text(stationLabel, x, y - 46, 13, '#7fe7ff', 'center', 'bold');
+      noteLabel(stationLabel, x, y - 46, 13, 'bold');
     }
   }
 
@@ -254,6 +294,7 @@ export function createRenderer(canvas) {
     const anomalyLabel = anomaly.found ? anomaly.name : '? anomaly';
     if (!labelHidden(x, y - 22, anomalyLabel, 11)) {
       text(anomalyLabel, x, y - 22, 11, anomaly.found ? '#b9a8d8' : '#9d78ff', 'center');
+      noteLabel(anomalyLabel, x, y - 22, 11);
     }
   }
 
@@ -345,7 +386,17 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(tx, ty, (t.r || 20) + 18, 0, Math.PI * 2);
       ctx.stroke();
-      text(`SCANNING ${Math.floor(ship.scanning.progress * 100)}%`, tx, ty - (t.r || 20) - 30, 13, COLORS.gold, 'center', 'bold');
+      // The scan readout sits well above the target's name label, with
+      // a clear gap: at r+30 it touched the label (the label sits at
+      // r+16, so the two ran together on the survey shot). If the spot
+      // above is behind a panel, the readout goes below the target
+      // instead of hiding.
+      const scanText = `SCANNING ${Math.floor(ship.scanning.progress * 100)}%`;
+      let scanY = ty - (t.r || 20) - 44;
+      if (labelHidden(tx, scanY, scanText, 13, 'bold')) scanY = ty + (t.r || 20) + 30;
+      text(scanText, tx, scanY, 13, COLORS.gold, 'center', 'bold');
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      lastScanText = { text: scanText, x: tx, y: scanY, w: ctx.measureText(scanText).width + 8, h: 21 };
       ctx.strokeStyle = 'rgba(255, 215, 106, 0.5)';
       ctx.setLineDash([4, 6]);
       ctx.beginPath();
@@ -365,7 +416,10 @@ export function createRenderer(canvas) {
       ctx.rotate(Math.PI / 4);
       ctx.strokeRect(-8, -8, 16, 16);
       ctx.restore();
-      text(state.navTarget.label, nx, ny - 20, 11, '#7fe7ff', 'center');
+      if (!labelHidden(nx, ny - 20, state.navTarget.label, 11)) {
+        text(state.navTarget.label, nx, ny - 20, 11, '#7fe7ff', 'center');
+        noteLabel(state.navTarget.label, nx, ny - 20, 11);
+      }
     }
   }
 
@@ -399,13 +453,13 @@ export function createRenderer(canvas) {
     text(`◈ ${fmtCredits(ship.credits)}`, 26, 30, 17, COLORS.gold, 'left', 'bold');
     const charted = state.planets.filter((p) => p.charted).length;
     const contractsDone = state.contracts.filter((c) => c.done).length;
-    const planetsText = `Planets ${charted}/12`;
-    const contractsText = `Contracts ${contractsDone}/13`;
+    const planetsText = `Planets ${charted}/13`;
+    const contractsText = `Contracts ${contractsDone}/14`;
     const timeText = `Time ${fmtTime(state.time)}`;
     // Row 2 is three fixed columns, so the clock has its own slot and
     // can never run into the contracts count (v1/v2 drew Time at x=200,
     // under the end of the Planets/Contracts line, so the two ran
-    // together as "Contracts X/12Time HH:MM").
+    // together as "Contracts X/13Time HH:MM").
     const planetsX = 26;
     const contractsX = 170;
     const timeX = 330;
@@ -541,15 +595,15 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     text('STARFALL FRONTIER', VIEW.width / 2, 150, 64, '#dfe9f5', 'center', 'bold');
-    text('A survey ship. Twelve worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
+    text('A survey ship. Thirteen worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
     text('Chart every planet of the Vela Reach, find the Starfall Relic,', VIEW.width / 2, 250, 16, COLORS.text, 'center');
     text('and file the survey at Meridian Gate — before your fuel runs out.', VIEW.width / 2, 274, 16, COLORS.text, 'center');
     panel(VIEW.width / 2 - 330, 310, 660, 190, 0.85);
-    text('THE VELA REACH — 12 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
+    text('THE VELA REACH — 13 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
     const names = state.planets.map((p) => p.name);
-    text(names.slice(0, 6).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
-    text(names.slice(6).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
-    text('16 anomaly sites  ·  4 stations  ·  13 contracts  ·  8 ship upgrades', VIEW.width / 2, 424, 14, COLORS.text, 'center');
+    text(names.slice(0, 7).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
+    text(names.slice(7).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
+    text('16 anomaly sites  ·  4 stations  ·  14 contracts  ·  8 ship upgrades', VIEW.width / 2, 424, 14, COLORS.text, 'center');
     text('Asteroid belts and solar flares guard the good survey sites.', VIEW.width / 2, 450, 13, COLORS.dim, 'center');
     text('WASD / ARROWS thrust      SHIFT boost      SPACE hold to scan', VIEW.width / 2, 478, 14, COLORS.text, 'center');
     text('E dock      CLICK map: autopilot      C contracts      L log      H help', VIEW.width / 2, 502, 14, COLORS.text, 'center');
@@ -614,7 +668,7 @@ export function createRenderer(canvas) {
     }
     // Contracts progress line.
     const done = state.contracts.filter((c) => c.done).length;
-    text(`Contracts ${done}/13 done — press C for the full list`, VIEW.width / 2, 264, 13, COLORS.text, 'center');
+    text(`Contracts ${done}/14 done — press C for the full list`, VIEW.width / 2, 264, 13, COLORS.text, 'center');
     for (const button of buttons) {
       ctx.fillStyle = button.disabled ? 'rgba(255,255,255,0.06)' : 'rgba(127, 231, 255, 0.14)';
       ctx.strokeStyle = button.disabled ? 'rgba(255,255,255,0.15)' : '#2a4a72';
@@ -634,7 +688,7 @@ export function createRenderer(canvas) {
     text('CONTRACTS', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     text('Stations pay on the scan, on docking with the cargo, or on the find.', VIEW.width / 2, 194, 13, COLORS.dim, 'center');
     state.contracts.forEach((contract, i) => {
-      const y = 212 + i * 28;
+      const y = 212 + i * 26;
       text(contract.done ? '✓' : '○', VIEW.width / 2 - 290, y, 18, contract.done ? COLORS.green : COLORS.dim, 'center', 'bold');
       text(contract.name, VIEW.width / 2 - 260, y, 15, contract.done ? COLORS.dim : COLORS.text, 'left', 'bold');
       text(contract.desc, VIEW.width / 2 - 60, y, 13, COLORS.dim, 'left');
@@ -662,7 +716,7 @@ export function createRenderer(canvas) {
     panel(VIEW.width / 2 - 320, 130, 640, 480, 0.94);
     text('HOW TO EXPLORE', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     const lines = [
-      ['Goal', 'Chart all 12 planets, find the Starfall Relic, dock at Meridian Gate.'],
+      ['Goal', 'Chart all 13 planets, find the Starfall Relic, dock at Meridian Gate.'],
       ['Fly', 'WASD or arrows thrust. SHIFT boosts (drinks fuel). Click the map to autopilot.'],
       ['Scan', 'Fly within range of a planet or anomaly and hold SPACE until the ring closes.'],
       ['Fuel', 'Thrust and boost burn fuel. Refuel at stations — or scoop helium-3 near Zephyr.'],
@@ -686,10 +740,10 @@ export function createRenderer(canvas) {
     const charted = state.planets.filter((p) => p.charted).length;
     const found = state.anomalies.filter((a) => a.found).length;
     const rows = [
-      `Planets charted  ${charted} / 12`,
+      `Planets charted  ${charted} / 13`,
       `Anomalies found  ${found} / 16`,
       `Discoveries  ${stats.discoveries}`,
-      `Contracts done  ${state.contracts.filter((c) => c.done).length} / 13`,
+      `Contracts done  ${state.contracts.filter((c) => c.done).length} / 14`,
       `Credits earned  ${fmtCredits(stats.creditsEarned)}`,
       `Scans completed  ${stats.scans}`,
       `Asteroid strikes  ${stats.asteroidsHit}`,
@@ -740,6 +794,20 @@ export function createRenderer(canvas) {
     draw(state, screen, ui) {
       const cam = cameraFor(state.ship);
       const time = ui.time;
+      // Overlay title bands (drawn on the dimmed world, not on a panel):
+      // world labels must hide behind them, as they already do behind the
+      // HUD, minimap and log panel. Each band covers the title line and
+      // the subtitle under it, with a little margin. The victory stats
+      // panel gets the same treatment: it is only 0.88 alpha, so labels
+      // under it ghost through.
+      if (screen === SCREEN_TITLE) titleRect = { x: 140, y: 108, w: 1000, h: 116 };
+      else if (screen === SCREEN_VICTORY) titleRect = { x: 200, y: 86, w: 880, h: 100 };
+      else if (screen === SCREEN_OVER) titleRect = { x: 200, y: 116, w: 880, h: 104 };
+      else if (screen === SCREEN_PAUSED) titleRect = { x: 340, y: 326, w: 600, h: 104 };
+      else titleRect = null;
+      panelRect = screen === SCREEN_VICTORY ? { x: 360, y: 200, w: 560, h: 400 } : null;
+      drawnLabels = [];
+      lastScanText = null;
       drawWorld(state, cam, time);
       if (screen === SCREEN_TITLE) {
         drawTitle(state, ui);
@@ -777,6 +845,11 @@ export function createRenderer(canvas) {
     // the contracts count and the cargo never runs under FUEL.
     hudLayout() {
       return lastHUD;
+    },
+    // The world labels the last frame drew and the scan readout, for
+    // the play-test to assert label placement (see VERIFICATION.md).
+    debugLabels() {
+      return { labels: drawnLabels.slice(), scanText: lastScanText };
     },
   };
 }
