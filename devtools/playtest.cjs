@@ -32,15 +32,15 @@ async function waitFor(page, fn, timeoutMs, label) {
 // that reads current positions and teleports), hold Space until the
 // TARGET planet is charted, retrying up to 3 times. Two things can go
 // wrong that a plain waitFor cannot survive: a belt rock on the parking
-// spot knocks the ship out of scan range (the scan then never completes
-// — v8 fails 7f the same way at game time ~46 and passes it at ~15, so
-// it is timing, not a game bug), and the knock can push the ship toward
-// a nearer world that gets charted instead (run 5: Tethys answered 7f,
-// coral +8 / ice +12 are Tethys's yields, not Nereid's). The wait
-// watches the TARGET planet, not the charted count, and aborts the
-// attempt as soon as any other planet charts. Before each attempt the
-// hold is emptied (setup), so a wrong-planet grant from a failed
-// attempt never pollutes the successful attempt's cargo. Returns
+// spot knocks the ship out of scan range — since v10 the scan PAUSES
+// instead of resetting, but the parked ship never drifts back into
+// range on its own, so the attempt still stalls — and the knock can
+// push the ship toward a nearer world that gets charted instead (run 5:
+// Tethys answered 7f, coral +8 / ice +12 are Tethys's yields, not
+// Nereid's). The wait watches the TARGET planet, not the charted count,
+// and aborts the attempt as soon as any other planet charts. Before each
+// attempt the hold is emptied (setup), so a wrong-planet grant from a
+// failed attempt never pollutes the successful attempt's cargo. Returns
 // { ok, attempt, before, after } for the successful attempt (cargo
 // snapshots), or { ok: false } — the caller's chart check then fails
 // cleanly instead of crashing the run.
@@ -180,6 +180,70 @@ async function main() {
   check('scan pays credits and cargo', credits1 > credits0 && (cargo.ice > 0 || cargo.xeno > 0), `credits ${credits0} -> ${credits1}, ice ${cargo.ice}`);
   check('scan writes the log', log1 > log0, `log ${log0} -> ${log1}`);
   check('contract First Light completes', await g(() => window.__game.world.contracts.find((c) => c.id === 'first-light').done), '');
+
+  // 6c. A scan knocked out of range PAUSES instead of resetting (v10):
+  // the ring holds its progress while the ship is out of range and
+  // resumes when the same body is back in range — keep holding SPACE.
+  // Cinder is scanned here (it is not one of the 7b–7h worlds), so the
+  // charted count rises by one; later checks watch their own targets,
+  // and the R restart in section 15 wipes the count anyway.
+  const cinder = await g(() => { const p = window.__game.debug.planet('cinder'); return { x: p.x, y: p.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: cinder.x, y: cinder.y });
+  await page.keyboard.down('Space');
+  await waitFor(page, () => {
+    const s = window.__game.ship.scanning;
+    return s && s.progress > 0.3;
+  }, 8000, 'scan partway');
+  const progressBefore = await g(() => window.__game.ship.scanning.progress);
+  // Teleport far from every body while still holding SPACE: (400, 400)
+  // is ~3,300 from Vela Prime, outside every orbit (max 2200) and
+  // every belt, so nothing is in scan range there.
+  await g(() => window.__game.debug.teleport(400, 400));
+  await sleep(600);
+  const nearWhilePaused = await g(() => window.__game.nearScan());
+  const pausedScan = await g(() => {
+    const s = window.__game.ship.scanning;
+    return s ? { paused: s.paused, progress: s.progress, name: s.target.name } : null;
+  });
+  check('scan pauses out of range and holds progress', pausedScan && pausedScan.paused === true && Math.abs(pausedScan.progress - progressBefore) < 0.05 && pausedScan.name === 'Cinder' && nearWhilePaused === null, pausedScan ? `paused=${pausedScan.paused}, progress ${progressBefore.toFixed(2)} -> ${pausedScan.progress.toFixed(2)}, target ${pausedScan.name}, near=${nearWhilePaused}` : 'scan cleared');
+  // Teleport back to the parking spot, still holding SPACE: the scan
+  // resumes from the held progress. Cinder moves, so re-read its
+  // position first.
+  const cinder2 = await g(() => { const p = window.__game.debug.planet('cinder'); return { x: p.x, y: p.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: cinder2.x, y: cinder2.y });
+  // waitFor runs its function in the browser, so it cannot close over
+  // the Node-side progressBefore — poll through g() with the value
+  // passed as an argument instead.
+  let resumed = false;
+  const resumeStart = Date.now();
+  while (Date.now() - resumeStart < 8000) {
+    resumed = await g((pb) => {
+      const s = window.__game.ship.scanning;
+      return !!(s && s.paused === false && s.progress > pb + 0.1);
+    }, progressBefore);
+    if (resumed) break;
+    await sleep(120);
+  }
+  check('paused scan resumes from held progress', resumed, `progress was ${progressBefore.toFixed(2)}`);
+  // Knock it out a second time, then let go of SPACE: releasing
+  // clears a paused scan (the reset rule survives — only the knock
+  // itself pauses). Start a fresh scan and let it complete.
+  await g(() => window.__game.debug.teleport(400, 400));
+  await sleep(600);
+  const pausedAgain = await g(() => {
+    const s = window.__game.ship.scanning;
+    return s ? s.paused === true : false;
+  });
+  await page.keyboard.up('Space');
+  await sleep(300);
+  const afterRelease = await g(() => window.__game.ship.scanning);
+  check('releasing SPACE clears a paused scan', pausedAgain && afterRelease === null, `paused=${pausedAgain}, scanning=${afterRelease ? 'still set' : 'null'}`);
+  const cinder3 = await g(() => { const p = window.__game.debug.planet('cinder'); return { x: p.x, y: p.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: cinder3.x, y: cinder3.y });
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.debug.planet('cinder').charted, 8000, 'Cinder charted');
+  await page.keyboard.up('Space');
+  check('fresh scan after release charts Cinder', (await g(() => window.__game.debug.planet('cinder').charted)) === true);
 
   // 7. Scanning an anomaly finds it.
   const anomaly = await g(() => { const a = window.__game.debug.anomaly('monolith'); return { x: a.x, y: a.y }; });
