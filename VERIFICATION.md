@@ -1,157 +1,161 @@
-# Starfall Frontier — v6 verification
+# Starfall Frontier — v7 verification
 
-Built by iterating on v5 in
-`~/workspace/more-bounties/space-exploration-game-20261204-v5/`.
+Built by iterating on v6 in
+`~/workspace/more-bounties/space-exploration-game-20261204-v6/`.
 Build + verify only: no bundle, push, upload or submit, no git commands
 in the work dir.
 
-## What changed (from v5)
+## What changed (from v6)
 
-- **Wisp, a 14th world**: Zephyr's ice moon (`moonOf: 'zephyr'`,
-  orbit 150, rate 0.02). Helium 8 + ice 4 per survey. Its ring
-  circles Zephyr, not the star (`planetPosition` handles moons;
-  `drawOrbitRings` skips moons for star rings and draws a moon ring
-  around the host). System Master is now 14 planets / 1,100 cr.
-  Every "thirteen worlds" string is now "fourteen" (title, HUD,
-  help goal, drawStats, launch log, announce, aria-label, README,
-  staged victory stats: scans 14, discoveries 26).
-- **Station ring glyphs hide behind banners and panels**: the
-  rotating ring + cross is the same class of defect as a label
-  ghosting through a panel — in the v5 danger shot the station
-  crosshair sat behind the flare banner. `glyphHidden(x, y, r)`
-  checks the glyph rect against the HUD, minimap, log, title and
-  per-screen panels, plus the hint and toast banners (which
-  `labelHidden` does not know about). `draw()` computes `hintRect` /
-  `toastRect` before the world is drawn, from the same hint text
-  `drawHint()` paints, via a factored-out `hintFor(state, ui)`.
-  The hub circle and the name label still draw — only the ring and
-  cross hide. `debugLabels()` now also returns `glyphs`, `hint` and
-  `logRect` for the play-test.
-- **Controls hint clears the log panel**: it is anchored 16 px above
-  the panel's top edge (`logRect.y - 16`, text spans y±6.5, so the
-  gap is 9.5 px at any log height); with no log it keeps the old
-  spot (`VIEW.height - 176`). The v5 defect was the hint running
-  along the panel border once the log grew to six entries.
-- **Hard-mode soak**: `soak.cjs` takes `--hard` — presses H on the
-  title screen, verifies `hardMode()` is true, then plays the same
-  survey with a harder fuel estimate (0.013/unit, not 0.01) and a
-  higher boost threshold (fuel > 65, not > 50), because hard engines
-  drink faster. A 180 s hard run must finish (14/14).
+- **Nereid, a 15th world**: Tethys's pale ice moon (`moonOf:
+  'tethys'`, moonOrbit 130, moonAngle 2.0, moonRate 0.02, r 28).
+  Coral 4 + ice 6 per survey. System Master is now 15 planets /
+  1,100 cr (reward held, as v6 did for 14). Every "fourteen" /
+  "14 planets" string is now fifteen/15 (data.js header, world.js
+  comment + launch log, main.js announce, render.js title 'THE VELA
+  REACH — 15 WORLDS' + help Goal, index.html aria-label, shots.js
+  victory stats scans 15 / discoveries 27, soak.cjs comment,
+  README). Contracts stay 14. HUD/victory stats use
+  `PLANETS.length` dynamically — no change.
+- **Danger-shot staging FIXED**: the danger() cluster pick now
+  skips rocks within 950 of Thalassa (v6 parked 68 away, on its
+  rim, with 2 rocks overlapping its face, gaps −52/−45 — measured
+  by a probe script against `?shot=danger&seed=7`). Probe after the
+  fix: ship parks at (2637, 2915), 1,465 from Thalassa; Thalassa at
+  screen (738, −1062) — fully off-frame; the 2
+  world-space-overlapping rocks are off-frame too (screen y ≈
+  −1050). Belt geometry unchanged; minGap is still −52 in world
+  space (unavoidable — belt 1 band 840–960, Thalassa at 880) but
+  invisible. `cameraFor()` exposed on `window.__game` in main.js
+  (test-only, same pattern as hudLayout/debugLabels).
+- **Per-label clipping (priority 4) SKIPPED** — optional, only if it
+  fits cleanly; the ≥50% rule works and no defect was observed.
 
 No change to the win condition, controls, belt 1 (radius 900,
-inner edge 840), the v3 HUD columns, the v4 label fixes, or the v5
-panel/hard-mode fixes.
+inner edge 840), the v3 HUD columns, the v4 label fixes, the v5
+panel/hard-mode fixes, or the v6 glyph/hint fixes.
 
 ## Content counts (enumerated from data.js / config.js)
 
-- 14 planets, 4 stations, 16 anomalies, 14 contracts,
+- 15 planets, 4 stations, 16 anomalies, 14 contracts,
   8 upgrades in 3 levels each, 7 resources, 150 asteroids
   (belts 44 / 50 / 56).
 - Planets: Auralis, Cinder, Thalassa, Pyre, Kestrel, Boreas,
-  Tethys, Zephyr, Verdant, Obsidian, Halo, Vesper, Nocturne, Wisp.
+  Tethys, Zephyr, Verdant, Obsidian, Halo, Vesper, Nocturne, Wisp,
+  Nereid.
 
 ## Gates (all on final code)
 
-### Play-test — 89/89 ALL PASS, twice
-- Run 3: 89/89. Run 4: 89/89 (both on final code). Runs 1–2 were
-  84/89: all five failures were test bugs, not game bugs — the
-  Wisp scan also scoops ~8 helium (the moon sits inside Zephyr's
-  320-unit scoop range) and the hold filled, so Wisp's ice grant
-  was capped to 0 (fixed: the test empties the hold first and
-  asserts helium as a floor, ice exact); the Tractor Beam checks
-  parked the ship on Wisp's side of Zephyr, so `nearScannable`
-  returned the moon (fixed: park on the far side from Wisp); the
-  open-space glyph check parked the ship 400 below the station,
-  which puts the ring at screen y = 0, behind the HUD — the glyph
-  was correctly hidden (fixed: park 100 below, ring at (640, 300)).
-- 83 v5 checks + 6 new: Wisp scan (charted, helium 0 → 15.9,
-  ice 0 → 4), ring hides behind the hint banner, ring hides
-  behind the log panel, ring draws in open space (Meridian Gate
-  at screen (638, 301)), controls hint clears the log panel by
-  9.5 px (hint y 618, log top 634), System Master at 14 planets.
+### Play-test — 92/92 ALL PASS, twice
+- Clean run 1: 92/92. Clean run 2: 92/92 (both on final code, no
+  other browser work running).
+- 89 v6 checks + 3 new: 7f Nereid scan (coral 0 → 4, ice 0 → 6
+  exact, hold emptied first, parked on the far side from Tethys),
+  System Master at 15 planets, section 19 danger framing
+  (Thalassa at screen (738, −1062), ship 1,465 away).
 - No console/page errors, no failed or external requests.
+- Honest note: two runs made WHILE the background 180 s soak was
+  driving the same dev server concurrently failed 7f only (90/92):
+  the scan landed on Tethys (cargo ice 12 / coral 8, Nereid
+  uncharted). A standalone probe of 7f on the same code passes
+  (Nereid scan completes, coral 0 → 4, ice 0 → 6 exact, then the
+  held Space starts a Tethys scan as expected), and two clean runs
+  pass 92/92 — so the failures were load contention on this
+  1.5-CPU box, not a game bug. Lesson: never run the play-test and
+  a soak concurrently; the gate counts only clean runs.
 
 ### Soak — 60 s, 180 s ×3, and hard-mode 180 s PASS
-- 60 s standard (final code): state=play, charted 9/14, credits
-  2,183, log 48, mission time 59 s, errors 0. (v5: 8/13, 2,003 cr.)
-- 180 s run 1: state=play, charted **14/14**, credits 4,751,
-  log 60, mission time **113 s**, errors 0 — **67 s margin**.
-- 180 s run 2: state=play, charted **14/14**, credits 4,891,
-  log 60, mission time **113 s**, errors 0 — **67 s margin**.
-- 180 s run 3: state=play, charted **14/14**, credits 4,973,
-  log 60, mission time **110 s**, errors 0 — **70 s margin**.
-- 180 s hard: state=play, charted **14/14**, credits 4,877,
-  log 60, mission time **151 s**, errors 0 — **29 s margin**.
+- 60 s standard (final code): state=play, charted 9/15, credits
+  2,040, log 52, mission time 59 s, errors 0. (v6: 9/14, 2,183 cr.)
+- 180 s run 1: state=play, charted **15/15**, credits 4,926,
+  log 60, mission time **105 s**, errors 0 — **75 s margin**.
+- 180 s run 2: state=play, charted **15/15**, credits 5,045,
+  log 60, mission time **128 s**, errors 0 — **52 s margin**.
+- 180 s run 3: state=play, charted **15/15**, credits 4,935,
+  log 60, mission time **136 s**, errors 0 — **44 s margin**.
+- 180 s hard: state=play, charted **15/15**, credits 4,900,
+  log 60, mission time **163 s**, errors 0 — **17 s margin**.
   Hard mode finishes: **no tuning** (flare dps stays 8, thrust
-  fuel stays 2.0). The hard margin is the tightest number in the
-  build and the one to watch if later versions slow the survey.
-- Standard margins 67–70 s (v5: 53–57 s). The survey runs faster
-  with the moon in, and the spread tightened further.
+  fuel stays 2.0). But the hard margin fell from v6's 29 s to
+  **17 s** — the tightest number in the build, and the one to
+  watch: any future content that slows the survey should re-check
+  hard mode first, and tune flare dps 8→7 or thrust fuel 2.0→1.8
+  only if a soak shows it cannot finish.
+- Standard margins 44–75 s (v6: 67–70 s); the spread widened with
+  the 15th world in.
 
-### Screenshots — exactly 4, all < 256 KiB, all md5s differ from v5's
-- 1-cover.jpg: 75,179 B, md5 120fd1ecee76a5fbdb592b3f75e830ce
-  (v5: fbd2005e…)
-- 2-survey.jpg: 81,933 B, md5 5575003270179bd415ff6f48f57c71b2
-  (v5: 58cfc3dc…)
-- 3-danger.jpg: 76,702 B, md5 716548c61c1f5695ddd397767e1f8cf9
-  (v5: bfd795ff…)
-- 4-victory.jpg: 79,731 B, md5 101905bf080e50634e626b9af23eed79
-  (v5: f6d6d7c1…)
-- Visually checked: cover shows "Planets 4/14, Contracts 2/14"
-  with Tethys clear, the ship, log and minimap; survey shows
-  "SCANNING 68%" in gold with a clean gap above
-  "Tethys / UNSCANNED"; danger shows the active-flare banner and
-  red edge glow with no glyph behind the banner ("Launched from
-  Meridian Gate. Chart the fourteen worlds of the Vela Reach.");
-  victory shows "★ GRAND SURVEY FILED ★" with no label behind
-  the title or through the stats panel ("Planets charted 14/14,
-  Anomalies found 12/16, Discoveries 26, Contracts done 5/14,
-  Credits earned 3,900 cr, Scans completed 14, Mission time
-  17:20", log "System Master — +1100 credits").
+### Screenshots — exactly 4, all < 256 KiB, all md5s differ from v6's
+- 1-cover.jpg: 77,715 B, md5 807588a59f44f80ab8d407dfad478768
+  (v6: 120fd1ec…)
+- 2-survey.jpg: 82,771 B, md5 2760c94c4c57ac75418ff5dda5254d4f
+  (v6: 55750032…)
+- 3-danger.jpg: 77,853 B, md5 07005f63473dd7df92070fa3b861ad0f
+  (v6: 716548c6…)
+- 4-victory.jpg: 79,792 B, md5 7951a472ad49ced564a978f6e97108b6
+  (v6: 101905bf…)
+- Visually checked: cover shows "Planets 4/15, Contracts 2/14"
+  with Tethys + Nereid with its moon ring, "✓ Thalassa" fully
+  visible at the left edge; survey scans **Nereid**, not Tethys
+  (the moon drifted into the stand-off point; toast reads
+  "Scanning Nereid..."), SCANNING 68% clear above Nereid's label,
+  Tethys label clear; danger shows the belt cluster + flare banner
+  + red edge glow, Thalassa nowhere in frame, **Cinder's disc sits
+  at the top edge cut by the HUD** (a planet body at the frame
+  edge, label correctly hidden — cosmetic only); victory shows
+  "★ GRAND SURVEY FILED ★" with "Planets charted 15/15,
+  Anomalies found 12/16, Discoveries 27, Contracts done 5/14,
+  Credits earned 3,900 cr, Scans completed 15, Mission time
+  17:20", log "System Master — +1100 credits", no ghost labels.
 
 ### README — verified by enumeration against data.js / config.js
 - Lines 1–3: three badges (short-form reward, rank and reward with
   the full /dengjunqian2/space-exploration-game/ path). Line 12: real
   Markdown bounty link
   `See [the bounty page](https://make.fun/bounty/best-space-exploration-game-20261204-1200).`
-- Counts match data: 14 planets (all 14 names listed, Wisp
+- Counts match data: 15 planets (all 15 names listed, Nereid
   included), 4 stations, 16 anomalies, 14 contracts, 8 upgrades,
   7 resources, 3 belts, 150 asteroids.
 
 ### Fresh-dir run — exit 0
 - Copied the whole dir to a clean dir; `mkdir -p out &&
   MAKEFUN_OUTPUT_DIR=out node main.ts` → exit 0, dossier.json
-  543,580 B sha256
-  `b0776d2bd8e686e75e5ea7db6f4cf836740678b22f47cd7603367e8d3806405a`
-  (v5: 536,739 B). Deterministic: two runs byte-identical.
+  551,350 B sha256
+  `a1d886530eae3fcc82ef00809d1e6a626346bc50608d079c66aaba7498909ccb`
+  (v6: 543,580 B). Deterministic: two runs byte-identical.
 
 ## Exposures
-- **Danger shot: rocks overlap Thalassa's face.** Belt 1 at radius
-  900 puts Thalassa (880) inside the band (carried over from v3);
-  the densest cluster sits at Thalassa's rim. Cosmetic staging
-  only; the belt/planet geometry is unchanged.
-- **Hard-mode 180 s margin is 29 s** (standard is 67–70 s). It
-  finishes comfortably, but any future content that slows the
-  survey should re-check hard mode first.
+- **Hard-mode 180 s margin is 17 s** (v6: 29 s; standard is
+  44–75 s). It finishes, but any future content that slows the
+  survey must re-check hard mode first.
+- **Danger shot: Cinder's disc is cut by the HUD at the top edge.**
+  New in v7 (the re-framed parking spot puts Cinder at the frame
+  edge). Cosmetic only — the label is correctly hidden — but the
+  next staging pass could nudge the frame.
+- **A Nereid scan also scoops nothing extra** — unlike Wisp, it
+  sits far from Zephyr, so no helium inflates the scan; but the
+  ship parks 250 from Tethys, inside scan range, so holding Space
+  after Nereid completes starts a Tethys scan (expected behaviour,
+  same as any two nearby worlds).
 - **A Wisp scan always scoops helium too** (the moon is inside
   Zephyr's scoop range): a player scanning it with a nearly-full
   hold loses the ice samples to the cap — genuine game behaviour,
-  and the play-test now documents it.
+  documented in the play-test.
 - **The clip rule hides labels at ≥50% off-screen only.** A label
-  ~25% off-screen still draws truncated; the cover was re-framed
-  instead in v5. A stricter rule would hide mostly-visible labels
-  in normal play.
+  ~25% off-screen still draws truncated; per-label clipping was
+  skipped as optional.
 - **Belt 1 vs Thalassa/Pyre.** Belt 1 at 900 puts Thalassa (880)
   inside the band and Pyre (960) at its edge (carried over from v3,
-  unchanged).
+  unchanged). World-space rock/planet overlaps remain; only the
+  danger staging keeps them out of frame.
 
-## v7 candidate
-1. Danger-shot staging: frame Thalassa clear of belt rocks (the
-   last pre-existing visual defect in the set).
-2. A 15th world inside the existing range — a second moon (Tethys
-   or Nocturne have none yet); orbit 2200 remains the in-world
-   maximum, do not add a world past it.
-3. Re-run the hard-mode 180 s soak after any content that slows
-   the survey; 29 s is the margin to defend.
-4. Optional: clip labels per-label rather than at the 50%
-   threshold, so a mostly-on-screen label never draws half-cut.
+## v8 candidate
+1. **Hard-mode margin (17 s) is the thing to defend.** If v8 adds
+   content that slows the survey, re-run the hard soak first; tune
+   flare dps 8→7 or thrust fuel 2.0→1.8 only if a soak shows it
+   cannot finish.
+2. Danger-shot staging: nudge the frame so Cinder's disc is not cut
+   by the HUD (the only remaining cosmetic defect in the set).
+3. A 16th world, if wanted, must be another moon — orbit 2200 is
+   the in-world maximum (Nocturne has no moon yet); a star-orbit
+   world past 2200 would drift out of the world.
+4. Optional: per-label clipping instead of the 50% threshold.
