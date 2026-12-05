@@ -2,7 +2,7 @@
 // the exploration log, the minimap, and every screen. No images, no
 // assets: every picture is drawn in code on one canvas.
 import { COLORS, FLARE, SHIP, VIEW, WORLD } from './config.js';
-import { ANOMALIES, PLANETS, STAR } from './data.js';
+import { ANOMALIES, PLANETS, STAR, STATIONS, stationDiscount } from './data.js';
 import { createRandom } from './random.js';
 import { RESOURCES, UPGRADES } from './config.js';
 
@@ -17,6 +17,18 @@ export const SCREEN_VICTORY = 'victory';
 export const SCREEN_OVER = 'over';
 
 const LOG_COLORS = { info: '#dfe9f5', discover: '#ffd76a', cargo: '#8dff9e', warn: '#ff6b6b', contract: '#7fe7ff', lore: '#b9a8d8' };
+
+// The screen-space panels that world labels must never sit behind: the
+// top HUD bar and the minimap (both drawn over the world, so a label
+// under them shows through as clutter). The log panel is computed per
+// frame in drawWorld and stored in `logRect` for the same check.
+const HUD_RECT = { x: 12, y: 12, w: 740, h: 64 };
+const MINIMAP_RECT = { x: VIEW.width - 220 - 12, y: VIEW.height - 150 - 12, w: 220, h: 150 };
+let logRect = null;
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
 
 function fmtTime(seconds) {
   const s = Math.floor(seconds);
@@ -74,6 +86,18 @@ export function createRenderer(canvas) {
     ctx.textAlign = align || 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(str, x, y);
+  }
+
+  // True when a centred world label at (x, y) would sit behind the HUD,
+  // the minimap or the log panel. The caller skips drawing it instead.
+  function labelHidden(x, y, str, size, weight) {
+    ctx.font = `${weight || 'normal'} ${size}px system-ui, sans-serif`;
+    const w = ctx.measureText(str).width;
+    const rect = { x: x - w / 2 - 4, y: y - size / 2 - 4, w: w + 8, h: size + 8 };
+    if (rectsOverlap(rect, HUD_RECT)) return true;
+    if (rectsOverlap(rect, MINIMAP_RECT)) return true;
+    if (logRect && rectsOverlap(rect, logRect)) return true;
+    return false;
   }
 
   function cameraFor(ship) {
@@ -175,8 +199,13 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
     const labelColor = planet.charted ? COLORS.gold : COLORS.text;
-    text(planet.charted ? `✓ ${planet.name}` : planet.name, x, y - planet.r - 16, 13, labelColor, 'center', 'bold');
-    if (!planet.charted) text('UNSCANNED', x, y - planet.r - 2, 10, COLORS.dim, 'center');
+    const label = planet.charted ? `✓ ${planet.name}` : planet.name;
+    if (!labelHidden(x, y - planet.r - 16, label, 13, 'bold')) {
+      text(label, x, y - planet.r - 16, 13, labelColor, 'center', 'bold');
+    }
+    if (!planet.charted && !labelHidden(x, y - planet.r - 2, 'UNSCANNED', 10)) {
+      text('UNSCANNED', x, y - planet.r - 2, 10, COLORS.dim, 'center');
+    }
   }
 
   function drawStation(cam, station) {
@@ -204,7 +233,10 @@ export function createRenderer(canvas) {
     ctx.fill();
     ctx.strokeStyle = '#7fe7ff';
     ctx.stroke();
-    text(`▣ ${station.name}`, x, y - 46, 13, '#7fe7ff', 'center', 'bold');
+    const stationLabel = `▣ ${station.name}`;
+    if (!labelHidden(x, y - 46, stationLabel, 13, 'bold')) {
+      text(stationLabel, x, y - 46, 13, '#7fe7ff', 'center', 'bold');
+    }
   }
 
   function drawAnomaly(cam, anomaly) {
@@ -219,7 +251,10 @@ export function createRenderer(canvas) {
     const s = 9 * pulse;
     ctx.fillRect(-s, -s, s * 2, s * 2);
     ctx.restore();
-    text(anomaly.found ? anomaly.name : '? anomaly', x, y - 22, 11, anomaly.found ? '#b9a8d8' : '#9d78ff', 'center');
+    const anomalyLabel = anomaly.found ? anomaly.name : '? anomaly';
+    if (!labelHidden(x, y - 22, anomalyLabel, 11)) {
+      text(anomalyLabel, x, y - 22, 11, anomaly.found ? '#b9a8d8' : '#9d78ff', 'center');
+    }
   }
 
   function drawAsteroids(cam, state) {
@@ -335,9 +370,19 @@ export function createRenderer(canvas) {
   }
 
   let stateTime = 0;
+  let lastHUD = null;
 
   function drawWorld(state, cam, time) {
     stateTime = time;
+    // The log panel's rect for this frame, so world labels can hide
+    // behind it (computed here because the world is drawn first).
+    const logEntries = state.log.slice(0, 6);
+    logRect = logEntries.length === 0 ? null : {
+      x: 12,
+      y: VIEW.height - 34 - logEntries.length * 20 - 12,
+      w: 560,
+      h: logEntries.length * 20 + 34,
+    };
     drawStarfield(cam, time);
     drawOrbitRings(cam);
     drawSun(cam, state, time);
@@ -350,19 +395,38 @@ export function createRenderer(canvas) {
 
   function drawHUD(state, ui) {
     const ship = state.ship;
-    panel(12, 12, 740, 64, 0.82);
+    panel(HUD_RECT.x, HUD_RECT.y, HUD_RECT.w, HUD_RECT.h, 0.82);
     text(`◈ ${fmtCredits(ship.credits)}`, 26, 30, 17, COLORS.gold, 'left', 'bold');
     const charted = state.planets.filter((p) => p.charted).length;
     const contractsDone = state.contracts.filter((c) => c.done).length;
-    text(`Planets ${charted}/11   Contracts ${contractsDone}/12`, 26, 54, 13, COLORS.text);
-    // Cargo line: totals per resource.
+    const planetsText = `Planets ${charted}/12`;
+    const contractsText = `Contracts ${contractsDone}/13`;
+    const timeText = `Time ${fmtTime(state.time)}`;
+    // Row 2 is three fixed columns, so the clock has its own slot and
+    // can never run into the contracts count (v1/v2 drew Time at x=200,
+    // under the end of the Planets/Contracts line, so the two ran
+    // together as "Contracts X/12Time HH:MM").
+    const planetsX = 26;
+    const contractsX = 170;
+    const timeX = 330;
+    text(planetsText, planetsX, 54, 13, COLORS.text);
+    text(contractsText, contractsX, 54, 13, COLORS.text);
+    text(timeText, timeX, 54, 13, COLORS.dim);
+    // Cargo line: totals per resource, truncated to fit before the
+    // FUEL label at x=530 instead of running under it.
     const cargoBits = [];
     for (const key of Object.keys(RESOURCES)) {
       const qty = Math.floor(ship.cargo[key]);
       if (qty > 0) cargoBits.push(`${RESOURCES[key].short} ${qty}`);
     }
-    text(`Cargo ${Math.floor(ui.cargoUsed)}/${ui.cargoMax}  ${cargoBits.join(' · ') || 'empty'}`, 200, 30, 13, COLORS.text);
-    text(`Time ${fmtTime(state.time)}`, 200, 54, 13, COLORS.dim);
+    const cargoX = 240;
+    let cargoText = `Cargo ${Math.floor(ui.cargoUsed)}/${ui.cargoMax}  ${cargoBits.join(' · ') || 'empty'}`;
+    ctx.font = '13px system-ui, sans-serif';
+    while (cargoBits.length > 0 && ctx.measureText(cargoText).width > 280) {
+      cargoBits.pop();
+      cargoText = `Cargo ${Math.floor(ui.cargoUsed)}/${ui.cargoMax}  ${cargoBits.join(' · ')} …`;
+    }
+    text(cargoText, cargoX, 30, 13, COLORS.text);
     // Fuel and hull bars.
     text('FUEL', 530, 30, 12, COLORS.dim);
     bar(580, 22, 130, 14, ship.fuel / ui.maxFuel, ship.fuel < 20 ? COLORS.red : '#7fe7ff');
@@ -374,6 +438,12 @@ export function createRenderer(canvas) {
     const speed = Math.hypot(ship.vx, ship.vy);
     text(`${Math.floor(speed)} u/s${ship.boosting ? '  BOOST' : ''}${ship.scooping ? '  SCOOPING' : ''}`, VIEW.width - 250, 30, 14, ship.boosting ? COLORS.amber : COLORS.text, 'right', 'bold');
     text(ui.muted ? 'M: sound off' : 'M: sound on', VIEW.width - 250, 54, 12, COLORS.dim, 'right');
+    // The layout the play-test checks: every slot's measured end, so a
+    // longer count can never silently run into the next slot.
+    const planetsEnd = planetsX + ctx.measureText(planetsText).width;
+    const contractsEnd = contractsX + ctx.measureText(contractsText).width;
+    const cargoEnd = cargoX + ctx.measureText(cargoText).width;
+    lastHUD = { planetsX, planetsEnd, contractsX, contractsEnd, timeX, cargoX, cargoEnd, fuelX: 530 };
   }
 
   function drawLogPanel(state) {
@@ -471,15 +541,15 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     text('STARFALL FRONTIER', VIEW.width / 2, 150, 64, '#dfe9f5', 'center', 'bold');
-    text('A survey ship. Eleven worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
+    text('A survey ship. Twelve worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
     text('Chart every planet of the Vela Reach, find the Starfall Relic,', VIEW.width / 2, 250, 16, COLORS.text, 'center');
     text('and file the survey at Meridian Gate — before your fuel runs out.', VIEW.width / 2, 274, 16, COLORS.text, 'center');
     panel(VIEW.width / 2 - 330, 310, 660, 190, 0.85);
-    text('THE VELA REACH — 11 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
+    text('THE VELA REACH — 12 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
     const names = state.planets.map((p) => p.name);
-    text(names.slice(0, 5).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
-    text(names.slice(5).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
-    text('16 anomaly sites  ·  4 stations  ·  12 contracts  ·  8 ship upgrades', VIEW.width / 2, 424, 14, COLORS.text, 'center');
+    text(names.slice(0, 6).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
+    text(names.slice(6).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
+    text('16 anomaly sites  ·  4 stations  ·  13 contracts  ·  8 ship upgrades', VIEW.width / 2, 424, 14, COLORS.text, 'center');
     text('Asteroid belts and solar flares guard the good survey sites.', VIEW.width / 2, 450, 13, COLORS.dim, 'center');
     text('WASD / ARROWS thrust      SHIFT boost      SPACE hold to scan', VIEW.width / 2, 478, 14, COLORS.text, 'center');
     text('E dock      CLICK map: autopilot      C contracts      L log      H help', VIEW.width / 2, 502, 14, COLORS.text, 'center');
@@ -515,7 +585,8 @@ export function createRenderer(canvas) {
     for (const upgrade of UPGRADES) {
       const level = state.upgrades[upgrade.id];
       const maxed = level >= upgrade.costs.length;
-      const cost = maxed ? 0 : upgrade.costs[level];
+      // The docked station may discount this upgrade (see data.js).
+      const cost = maxed ? 0 : Math.ceil(upgrade.costs[level] * stationDiscount(state.dockedAt, upgrade.id));
       buttons.push({
         id: `upgrade:${upgrade.id}`, x: bx, y, w: 600, h: 30,
         label: `${upgrade.name}  ${'●'.repeat(level)}${'○'.repeat(3 - level)}  —  ${upgrade.desc}  ${maxed ? 'MAX' : `next ${cost} cr`}`,
@@ -534,9 +605,16 @@ export function createRenderer(canvas) {
     text(`▣ ${station.name}`, VIEW.width / 2, 152, 28, '#7fe7ff', 'center', 'bold');
     text(station.blurb, VIEW.width / 2, 184, 14, COLORS.dim, 'center');
     text(`Credits ${fmtCredits(state.ship.credits)}   ·   Cargo ${Math.floor(ui.cargoUsed)}/${ui.cargoMax}   ·   Fuel ${Math.floor(state.ship.fuel)}/${ui.maxFuel}   ·   Hull ${Math.floor(state.ship.hull)}/100`, VIEW.width / 2, 214, 14, COLORS.text, 'center');
+    // The station's discount, if it has one.
+    if (station.discount) {
+      const discountedId = Object.keys(station.discount)[0];
+      const discounted = UPGRADES.find((u) => u.id === discountedId);
+      const pct = Math.round((1 - station.discount[discountedId]) * 100);
+      text(`Station discount: ${discounted.name} −${pct}% here`, VIEW.width / 2, 240, 13, COLORS.gold, 'center');
+    }
     // Contracts progress line.
     const done = state.contracts.filter((c) => c.done).length;
-    text(`Contracts ${done}/12 done — press C for the full list`, VIEW.width / 2, 264, 13, COLORS.text, 'center');
+    text(`Contracts ${done}/13 done — press C for the full list`, VIEW.width / 2, 264, 13, COLORS.text, 'center');
     for (const button of buttons) {
       ctx.fillStyle = button.disabled ? 'rgba(255,255,255,0.06)' : 'rgba(127, 231, 255, 0.14)';
       ctx.strokeStyle = button.disabled ? 'rgba(255,255,255,0.15)' : '#2a4a72';
@@ -556,7 +634,7 @@ export function createRenderer(canvas) {
     text('CONTRACTS', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     text('Stations pay on the scan, on docking with the cargo, or on the find.', VIEW.width / 2, 194, 13, COLORS.dim, 'center');
     state.contracts.forEach((contract, i) => {
-      const y = 220 + i * 30;
+      const y = 212 + i * 28;
       text(contract.done ? '✓' : '○', VIEW.width / 2 - 290, y, 18, contract.done ? COLORS.green : COLORS.dim, 'center', 'bold');
       text(contract.name, VIEW.width / 2 - 260, y, 15, contract.done ? COLORS.dim : COLORS.text, 'left', 'bold');
       text(contract.desc, VIEW.width / 2 - 60, y, 13, COLORS.dim, 'left');
@@ -584,18 +662,19 @@ export function createRenderer(canvas) {
     panel(VIEW.width / 2 - 320, 130, 640, 480, 0.94);
     text('HOW TO EXPLORE', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     const lines = [
-      ['Goal', 'Chart all 11 planets, find the Starfall Relic, dock at Meridian Gate.'],
+      ['Goal', 'Chart all 12 planets, find the Starfall Relic, dock at Meridian Gate.'],
       ['Fly', 'WASD or arrows thrust. SHIFT boosts (drinks fuel). Click the map to autopilot.'],
       ['Scan', 'Fly within range of a planet or anomaly and hold SPACE until the ring closes.'],
       ['Fuel', 'Thrust and boost burn fuel. Refuel at stations — or scoop helium-3 near Zephyr.'],
       ['Cargo', 'Scans pay in resources. Sell them at any station; some contracts want them aboard.'],
       ['Hazards', 'Asteroids dent the hull. Solar flares burn ships near the star. Dock to repair.'],
       ['Upgrades', 'Dock to buy engines, scanners, cargo, shields,'],
-      ['', 'tanks, scoops, tractor beams and afterburners.'],
+      ['', 'tanks, scoops, tractor beams and afterburners. Some stations discount them:'],
+      ['', 'Cinder Dock cuts engines, Zephyr Rig cuts scoops, Tethys Anchorage cuts tractor beams.'],
       ['Keys', 'P pause · M mute · C contracts · L log · H help · R restart · E dock/undock'],
     ];
     lines.forEach(([head, body], i) => {
-      const y = 210 + i * 42;
+      const y = 205 + i * 38;
       text(head, VIEW.width / 2 - 290, y, 15, COLORS.cyan, 'left', 'bold');
       text(body, VIEW.width / 2 - 190, y, 13, COLORS.text, 'left');
     });
@@ -607,10 +686,10 @@ export function createRenderer(canvas) {
     const charted = state.planets.filter((p) => p.charted).length;
     const found = state.anomalies.filter((a) => a.found).length;
     const rows = [
-      `Planets charted  ${charted} / 11`,
+      `Planets charted  ${charted} / 12`,
       `Anomalies found  ${found} / 16`,
       `Discoveries  ${stats.discoveries}`,
-      `Contracts done  ${state.contracts.filter((c) => c.done).length} / 12`,
+      `Contracts done  ${state.contracts.filter((c) => c.done).length} / 13`,
       `Credits earned  ${fmtCredits(stats.creditsEarned)}`,
       `Scans completed  ${stats.scans}`,
       `Asteroid strikes  ${stats.asteroidsHit}`,
@@ -629,6 +708,10 @@ export function createRenderer(canvas) {
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     text('★ GRAND SURVEY FILED ★', VIEW.width / 2, 120, 44, COLORS.gold, 'center', 'bold');
     text('Every world charted. The Starfall Relic aboard. The Vela Reach is yours.', VIEW.width / 2, 170, 17, COLORS.text, 'center');
+    // A solid panel behind the stats, so world labels behind the
+    // victory screen do not show through the stats (v1/v2 left the
+    // stats on the dimmed world, and labels bled through).
+    panel(VIEW.width / 2 - 280, 200, 560, 400, 0.88);
     const yEnd = drawStats(state, ui, 220);
     if (state.stats.creditsEarned > ui.best) text(`New best survey: ${fmtCredits(state.stats.creditsEarned)} earned!`, VIEW.width / 2, yEnd + 16, 16, COLORS.gold, 'center', 'bold');
     else text(`Best survey: ${fmtCredits(ui.best)} earned`, VIEW.width / 2, yEnd + 16, 15, COLORS.dim, 'center');
@@ -643,6 +726,8 @@ export function createRenderer(canvas) {
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     text('SHIP LOST', VIEW.width / 2, 150, 48, COLORS.red, 'center', 'bold');
     text(ui.overCause === 'flare' ? 'The solar flare caught you too close to Vela Prime.' : 'An asteroid tore the hull apart.', VIEW.width / 2, 205, 16, COLORS.text, 'center');
+    // A solid panel behind the stats, as on the victory screen.
+    panel(VIEW.width / 2 - 280, 230, 560, 400, 0.88);
     const yEnd = drawStats(state, ui, 250);
     text(`Best survey: ${fmtCredits(ui.best)} earned`, VIEW.width / 2, yEnd + 16, 15, COLORS.dim, 'center');
     const pulse = 0.6 + 0.4 * Math.sin(ui.time * 4);
@@ -686,6 +771,12 @@ export function createRenderer(canvas) {
     },
     cameraFor(state) {
       return cameraFor(state.ship);
+    },
+    // The HUD slots the last frame drew, for the play-test: measured
+    // ends of each slot, so it can assert the clock never runs into
+    // the contracts count and the cargo never runs under FUEL.
+    hudLayout() {
+      return lastHUD;
     },
   };
 }

@@ -168,23 +168,23 @@ function victory(world) {
   // A filed survey has found most of the Reach's anomalies too.
   let extra = 0;
   for (const anomaly of world.state.anomalies) {
-    if (!anomaly.relic && !anomaly.found && extra < 10) {
+    if (!anomaly.relic && !anomaly.found && extra < 11) {
       anomaly.found = true;
       extra += 1;
     }
   }
-  world.state.stats.discoveries = 22;
-  world.state.stats.scans = 11;
-  world.state.stats.creditsEarned = 3200;
-  ship.credits = 3200;
+  world.state.stats.discoveries = 24;
+  world.state.stats.scans = 12;
+  world.state.stats.creditsEarned = 3900;
+  ship.credits = 3900;
   ship.cargo.titanium = 12;
   ship.cargo.helium = 8;
   ship.cargo.platinum = 6;
   ship.cargo.coral = 5;
   world.state.stats.asteroidsHit = 4;
-  world.state.stats.fuelUsed = 820;
-  world.state.stats.distance = 65400;
-  world.state.time = 968;
+  world.state.stats.fuelUsed = 900;
+  world.state.stats.distance = 72000;
+  world.state.time = 1040;
   world.state.winFiled = true;
   world.state.won = true;
   // The victory screen paints over the live world; leave the ship
@@ -194,7 +194,7 @@ function victory(world) {
   ship.y = home.y + 60;
   ship.vx = 0;
   ship.vy = 0;
-  return { screen: SCREEN_VICTORY, best: 3200 };
+  return { screen: SCREEN_VICTORY, best: 3900 };
 }
 
 export function stageShot(name, world) {

@@ -90,6 +90,10 @@ window.__game = {
   flarePhase() {
     return world.state.flare.phase;
   },
+  // The HUD slots the last frame drew (measured ends of each slot).
+  hudLayout() {
+    return renderer.hudLayout();
+  },
 };
 
 let screen = SCREEN_TITLE;
@@ -219,7 +223,7 @@ function runGame() {
     accumulator = 0;
     screen = SCREEN_PLAY;
     audio.launch();
-    announce('Playing. Chart the eleven worlds of the Vela Reach.');
+    announce('Playing. Chart the twelve worlds of the Vela Reach.');
   }
 
   function handleActions() {

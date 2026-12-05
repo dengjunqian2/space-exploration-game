@@ -7,9 +7,9 @@
 // anomalies, scoop helium-3 from the gas giant, dock at stations to
 // refuel, repair, sell cargo, buy upgrades and turn in contracts.
 // Hazards: asteroid belts that dent the hull, and solar flares that
-// burn anything too close to Vela Prime. Win: chart all eleven planets,
+// burn anything too close to Vela Prime. Win: chart all twelve planets,
 // find the Starfall Relic, and dock at Meridian Gate.
-import { ANOMALIES, CONTRACTS, PLANETS, STAR, STATIONS, anomalyPosition, planetPosition, stationPosition } from './data.js';
+import { ANOMALIES, CONTRACTS, PLANETS, STAR, STATIONS, anomalyPosition, planetPosition, stationDiscount, stationPosition } from './data.js';
 import { ASTEROID, BELTS, ECONOMY, FLARE, RESOURCES, SHIP, STEP, UPGRADES } from './config.js';
 
 export const EVENT_NONE = 0;
@@ -155,7 +155,7 @@ export function createWorld(random) {
     state.fuelWarned = false;
     state.hullWarned = false;
     updatePositions(0);
-    addLog('Launched from Meridian Gate. Chart the eleven worlds of the Vela Reach.', 'info');
+    addLog('Launched from Meridian Gate. Chart the twelve worlds of the Vela Reach.', 'info');
     addLog('Hold SPACE near a planet to scan it. Dock with E at a station.', 'info');
   }
 
@@ -536,7 +536,10 @@ export function createWorld(random) {
     if (!def) return false;
     const level = state.upgrades[id];
     if (level >= def.costs.length) return false;
-    const cost = def.costs[level];
+    // The docked station may discount this upgrade (Cinder Dock cuts
+    // engines, Zephyr Rig cuts scoops, Tethys Anchorage cuts tractor
+    // beams). The price is rounded up, so a 20% cut on 150 is 120.
+    const cost = Math.ceil(def.costs[level] * stationDiscount(state.dockedAt, id));
     if (state.ship.credits < cost) return false;
     state.ship.credits -= cost;
     state.upgrades[id] = level + 1;
