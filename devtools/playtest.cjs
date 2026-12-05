@@ -168,8 +168,21 @@ async function main() {
   // 7d. Scanning the new far world Nocturne charts it and yields relics
   // and helium. It is the farthest orbit the world allows (2200): the
   // ship clamps to y 4320, so a 2350 orbit would drift out of the world.
-  const nocturne = await g(() => { const p = window.__game.debug.planet('nocturne'); return { x: p.x, y: p.y, r: p.r }; });
-  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: nocturne.x, y: nocturne.y });
+  // Park on Nocturne's far side from its moon Umbra (v8): Umbra rides
+  // 130 units off the night world, and the blind "120 below Nocturne"
+  // parking put the ship on top of the moon whenever it swung through
+  // the bottom of its orbit — the scan then charted Umbra, not
+  // Nocturne (relics 4, helium 0, Nocturne uncharted). From the far
+  // side Nocturne is nearer than its moon, so the scan targets it.
+  const nocturne = await g(() => {
+    const p = window.__game.debug.planet('nocturne');
+    const u = window.__game.debug.planet('umbra');
+    return { nx: p.x, ny: p.y, ux: u.x, uy: u.y };
+  });
+  const odx = nocturne.nx - nocturne.ux;
+  const ody = nocturne.ny - nocturne.uy;
+  const od = Math.hypot(odx, ody);
+  await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: nocturne.nx + (odx / od) * 120, y: nocturne.ny + (ody / od) * 120 });
   await page.keyboard.down('Space');
   await waitFor(page, () => window.__game.charted >= 4, 8000, 'nocturne charted');
   await page.keyboard.up('Space');
@@ -234,6 +247,35 @@ async function main() {
   const iceN1 = await g(() => window.__game.ship.cargo.ice);
   check('scan charts Nereid', (await g(() => window.__game.debug.planet('nereid').charted)) === true);
   check('Nereid survey yields star coral and ice', coN1 - coN0 === 4 && iceN1 - iceN0 === 6, `coral ${coN0} -> ${coN1}, ice ${iceN0} -> ${iceN1}`);
+
+  // 7g. Scanning the new moon Umbra charts it and yields relics and
+  // platinum. Same far-side pattern as Nereid: from there the moon is
+  // nearer than Nocturne itself, so the scan targets the moon, not the
+  // night world. The hold is emptied first so the grants are exact —
+  // Umbra sits far from Zephyr, so no scooping inflates anything
+  // (relic 2, platinum 4: the Reach's second platinum source).
+  // This check assumes Umbra is still uncharted: 7d must chart
+  // Nocturne, not its moon — if 7d's parking ever steals Umbra, this
+  // check charts Nocturne instead and the platinum delta reads 0.
+  await g(() => { for (const k of ['titanium', 'helium', 'ice', 'xeno', 'relic', 'platinum', 'coral']) window.__game.debug.setCargo(k, 0); });
+  const umbra = await g(() => {
+    const u = window.__game.debug.planet('umbra');
+    const n = window.__game.debug.planet('nocturne');
+    return { ux: u.x, uy: u.y, nx: n.x, ny: n.y };
+  });
+  const udx = umbra.ux - umbra.nx;
+  const udy = umbra.uy - umbra.ny;
+  const ud = Math.hypot(udx, udy);
+  await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: umbra.ux + (udx / ud) * 120, y: umbra.uy + (udy / ud) * 120 });
+  const reU0 = await g(() => window.__game.ship.cargo.relic);
+  const ptU0 = await g(() => window.__game.ship.cargo.platinum);
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.charted >= 7, 8000, 'umbra charted');
+  await page.keyboard.up('Space');
+  const reU1 = await g(() => window.__game.ship.cargo.relic);
+  const ptU1 = await g(() => window.__game.ship.cargo.platinum);
+  check('scan charts Umbra', (await g(() => window.__game.debug.planet('umbra').charted)) === true);
+  check('Umbra survey yields relics and platinum', reU1 - reU0 === 2 && ptU1 - ptU0 === 4, `relic ${reU0} -> ${reU1}, platinum ${ptU0} -> ${ptU1}`);
 
   // 8. Gas scooping near Zephyr adds helium-3.
   const zephyr = await g(() => { const p = window.__game.debug.planet('zephyr'); return { x: p.x, y: p.y, r: p.r }; });
@@ -328,7 +370,7 @@ async function main() {
   await waitFor(page, () => window.__game.world.anomalies.find((a) => a.id === 'relic').found, 8000, 'relic found');
   await page.keyboard.up('Space');
   check('relic found, survey ready', (await g(() => window.__game.world.won)) === true);
-  check('System Master completes at 15 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
+  check('System Master completes at 16 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
   const home = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
   await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), home);
   await page.keyboard.press('KeyE');
@@ -675,6 +717,14 @@ async function main() {
   // two rocks on its face), so no belt rock can sit on the planet in
   // this shot. The belt geometry is unchanged — only the parking spot
   // moved — so the check asserts the frame, not the belt.
+  // 19b. The v8 danger nudge: Cinder's disc AND its name label clear
+  // the top banners. In v7 the disc sat at screen y 57–149, cut by the
+  // HUD (y 12–76) and the flare banner (y 92–124). Pushing the disc
+  // below the banner left the name label — its rect top sits 26.5 px
+  // above the disc's top — half behind the banner. The staging now
+  // targets the label: its rect top clears the banner's bottom (124)
+  // by 8 px, so the disc's top sits at 159 and the planet's centre at
+  // screen y 205.
   await page.goto(BASE + '?shot=danger&seed=7', { waitUntil: 'load' });
   await page.waitForFunction(() => window.__shotReady === true, null, { timeout: 120000 });
   const dangerFrame = await g(() => {
@@ -684,9 +734,36 @@ async function main() {
     const sx = t.x - cam.x;
     const sy = t.y - cam.y;
     const offFrame = Math.abs(sx - 640) > 640 + t.r || Math.abs(sy - 400) > 400 + t.r;
-    return { offFrame, shipToThalassa: Math.hypot(w.ship.x - t.x, w.ship.y - t.y), thalassaScreen: { x: sx, y: sy } };
+    // 19c. The v8 hub nudge: the Cinder nudge moved the whole frame
+  // down, which dragged Cinder Dock's hub under the HUD — the hub is
+  // a station body, so it draws regardless of the label rule, and its
+  // top half sat behind the HUD panel with only a cyan arc peeking
+  // out. The staging now pushes the frame a little further down so
+  // the hub's top clears the HUD's bottom edge (76) by 8 px. This
+  // only ever moves the ship up, which moves Cinder further down —
+  // it can never undo the 19b clearance.
+  const c = w.planets.find((p) => p.id === 'cinder');
+    const cx = c.x - cam.x;
+    const cy = c.y - cam.y;
+    const dock = w.stations.find((s) => s.name === 'Cinder Dock');
+    const dockSy = dock.y - cam.y;
+    return {
+      offFrame,
+      shipToThalassa: Math.hypot(w.ship.x - t.x, w.ship.y - t.y),
+      thalassaScreen: { x: sx, y: sy },
+      cinderTop: cy - c.r, cinderBottom: cy + c.r, cinderLeft: cx - c.r, cinderRight: cx + c.r,
+      dockHubTop: dockSy - 12, dockHubBottom: dockSy + 12,
+    };
   });
   check('danger shot frames Thalassa clear of belt rocks', dangerFrame.offFrame, `Thalassa at screen (${dangerFrame.thalassaScreen.x.toFixed(0)}, ${dangerFrame.thalassaScreen.y.toFixed(0)}), ship ${dangerFrame.shipToThalassa.toFixed(0)} away`);
+  check('danger shot Cinder disc clears the top banners', dangerFrame.cinderTop >= 158 && dangerFrame.cinderBottom <= 800 && dangerFrame.cinderLeft >= 0 && dangerFrame.cinderRight <= 1280, `Cinder disc y ${dangerFrame.cinderTop.toFixed(0)}–${dangerFrame.cinderBottom.toFixed(0)}, x ${dangerFrame.cinderLeft.toFixed(0)}–${dangerFrame.cinderRight.toFixed(0)}`);
+  check('danger shot Cinder Dock hub clears the HUD', dangerFrame.dockHubTop >= 84 || dangerFrame.dockHubBottom <= 0, `Cinder Dock hub y ${dangerFrame.dockHubTop.toFixed(0)}–${dangerFrame.dockHubBottom.toFixed(0)} (HUD bottom 76)`);
+  const cinderLabel = await g(() => {
+    const labels = window.__game.debugLabels().labels;
+    const l = labels.find((x) => x.text === 'Cinder');
+    return l ? { top: l.y - l.h / 2, bottom: l.y + l.h / 2 } : null;
+  });
+  check('danger shot Cinder label clears the flare banner', cinderLabel === null || cinderLabel.top >= 132, cinderLabel ? `Cinder label y ${cinderLabel.top.toFixed(1)}–${cinderLabel.bottom.toFixed(1)} (banner bottom 124)` : 'label hidden');
 
   // 18. No errors, no failed or external requests.
   check('no console/page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
