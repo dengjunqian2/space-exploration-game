@@ -1,89 +1,106 @@
-# Starfall Frontier — v8 verification
+# Starfall Frontier — v9 verification
 
-**Version:** v8 (base: v7, HEAD of the v7 work dir copied to
-`space-exploration-game-20261204-v8`)
+**Version:** v9 (base: v8, HEAD of the v8 work dir copied to
+`space-exploration-game-20261204-v9`)
 **Bounty:** best-space-exploration-game-20261204-1200 ($175 pool, 50 places,
 1st $35; deadline 2026-12-07 20:00 Beijing)
 **Date verified:** 2026-12-05
 
-## What changed (v7 → v8)
+## What changed (v8 → v9)
 
-1. **Umbra, a 16th world** — Nocturne's dark moon. `moonOf: 'nocturne'`,
-   `moonOrbit: 130`, `moonAngle: 0.5`, `moonRate: 0.02`, `r: 26`,
-   colours `['#241a3a', '#5a4a8f', '#a89fd8']`; yields relic 2 +
-   platinum 4 per survey — the Reach's second platinum source (Pyre is
-   the other). System Master now 16 planets / 1,100 cr (reward held).
-   Every "fifteen" / "14 planets" string updated to sixteen / 16
-   (data.js header, world.js comment + launch log, main.js announce,
-   render.js title — v7's title screen still said "Fourteen worlds",
-   stale since v6, now fixed — index.html aria-label, shots.js victory
-   stats scans 16 / discoveries 28, soak.cjs comment, README — now
-   lists all 16 names incl. Umbra). Title-screen name rows rebalanced
-   7/7 → 8/8 in render.js (16 names, each row ~900 px at 15 px type).
+1. **Mistral, a 17th world** — Zephyr's second moon (Zephyr's storm
+   moon). `moonOf: 'zephyr'`, `moonOrbit: 230`, `moonAngle: 0.5`,
+   `moonRate: 0.014`, `r: 26`, colours
+   `['#1e2e2a', '#4d8077', '#a3d8c2']`; yields xeno 6 + ice 6 per
+   survey — the Reach's second xenobio moon (Wisp is ice + helium;
+   Mistral is the only moon with xenobio). System Master now 17
+   planets / 1,100 cr (reward held). Every "sixteen" / "16 planets"
+   string updated to seventeen / 17 (data.js header, world.js comment
+   + launch log, main.js announce, render.js title, index.html
+   aria-label, shots.js victory stats scans 17 / discoveries 29,
+   soak.cjs comment, README — now lists all 17 names incl. Mistral).
+   Title-screen name rows rebalanced 8/8 → 9/8 in render.js (17 names,
+   each row ~900 px at 14 px type — probe-verified, fits the panel).
    The win condition is dynamic (`state.planets.every(p => p.charted)`)
-   — no change needed.
-2. **Danger-shot staging** — the frame now clears Cinder's disc AND its
-   name label AND Cinder Dock's hub off the top banners. In v7 the disc
-   sat at screen y 57–149: cut by the HUD (y 12–76) and the flare
-   banner (y 92–124). The nudge shifts the ship up until the name
-   label's rect top (26.5 px above the disc's top) clears the banner's
-   bottom (124) by 8 px: disc top 159, planet centre at screen y 205.
-   Pushing the disc down dragged Cinder Dock's hub under the HUD — the
-   hub is a station body, so it draws regardless of the label rule, and
-   its top half sat behind the HUD panel with only a cyan arc peeking
-   out. A second nudge pushes the frame a little further down so the
-   hub's top clears the HUD's bottom edge (76) by 8 px. Both nudges
-   only ever move the ship up, so they can never undo each other; if a
-   spot is unreachable (camera clamped at the world edge) the disc
-   falls back to off-frame top and the play-test framing check catches
-   it. Thalassa stays out of frame (v7's fix untouched); belt geometry
-   untouched.
-3. **Per-label clipping SKIPPED** (priority 4, optional): no observed
-   truncated-label defect in any of the 4 v7 screenshots; the ≥50%
-   rule works. Not attempted.
+   — no change needed. Mistral rides 230 off Zephyr (past Wisp's 150)
+   and its orbit never crosses another world's orbit: moon orbits are
+   host-centred, so a second moon is geometrically clean.
+2. **Station-hub hiding rule — IMPLEMENTED** (priority 4, decided
+   with evidence): station hubs now hide behind every screen panel —
+   HUD, minimap, log, title and per-screen panels — via a single
+   `glyphHidden(x, y, 12)` check in render.js, the same rule the
+   station ring already uses (with radius 38) and the planet labels
+   already use (with radius 6). The check also covers the hint and
+   toast banners, which the label rule does not know about. A hidden
+   hub loses nothing: its ring and label hide in the same region, and
+   the minimap still shows the station. The danger-shot staging no
+   longer works around the rule: the Cinder Dock hub now hides behind
+   the HUD by the rule itself (play-test 19c: hub y 84–108, drawn:
+   false, banner 92–124). Re-verified: danger framing (Cinder disc +
+   label clear of the banner) and all play-test label checks pass.
+3. **Per-label clipping SKIPPED** (priority 3, optional): no truncated
+   label observed in any v8 screenshot; the ≥50% rule works. Not
+   attempted.
 
 ## Content (verified by enumeration in node)
 
-- 16 planets: Auralis, Cinder, Thalassa, Pyre, Kestrel, Boreas, Tethys,
+- 17 planets: Auralis, Cinder, Thalassa, Pyre, Kestrel, Boreas, Tethys,
   Zephyr, Verdant, Obsidian, Halo, Vesper, Nocturne, Wisp, Nereid,
-  Umbra — all 16 names present in README.md, no stale "fifteen" /
-  "Fourteen" strings remain in game/, devtools/ or README.md.
+  Umbra, Mistral — all 17 names present in README.md, no stale
+  "sixteen" / "15 planets" strings remain in game/, devtools/ or
+  README.md.
 - 4 stations, 16 anomalies, 14 contracts, 8 upgrades × 3 levels,
   7 resources, 150 asteroids (belts 44/50/56).
 - README.md: badges lines 1–3 intact (short-form reward badge line 1,
   rank + reward badges with the full /dengjunqian2/space-exploration-game/
   path lines 2–3); real Markdown bounty link on line 12:
   `See [the bounty page](https://make.fun/bounty/best-space-exploration-game-20261204-1200).`
-  Counts verified: 16 planets, 4 stations, 16 anomalies, 14 contracts,
+  Counts verified: 17 planets, 4 stations, 16 anomalies, 14 contracts,
   8 upgrades, 7 resources, 150 asteroids.
 
 ## Play-test (devtools/playtest.cjs, seed 7)
 
-- **97/97 ALL PASS ×2 clean runs on final code** (runs 7+8; 92 v7 + 5
-  new). No failures in either run.
-- New checks: 7g Umbra (scan charts Umbra; relic 0 → 2, platinum 0 → 4
-  exact); System Master completes at 16 planets; 19b Cinder disc
-  (disc y 182–274, x 647–739) + Cinder label (y 155.3–176.3, banner
-  bottom 124); 19c Cinder Dock hub (y 84–108, HUD bottom 76).
-- Also confirmed in run 8: Nocturne scan (relics 4, helium 8 — Vesper
-  2 + Nocturne 2, helium 8 exact); Thalassa at screen (738, −937),
-  ship 1,341 away.
-- Two real test bugs found and fixed during the build (game right both
-  times):
-  - **7d Nocturne**: the check teleported the ship 120 below
-    Nocturne's centre, and Umbra — riding 130 off Nocturne, near the
-    bottom of its orbit at that point in the run — sat on top of the
-    parking spot, so the scan charted Umbra, not Nocturne (relics 4,
-    helium 0, Nocturne uncharted). Fixed with the far-side pattern
-    (park on Nocturne's far side from Umbra, as 7e/7f/7g do). The
-    7g failure (platinum 0 → 0) was a cascade of 7d: Umbra was
-    already charted, so the 7g scan charted Nocturne instead.
-  - A variable-name collision (`ndx`/`ndy`/`nd` already declared in
-    7f) in the first 7d fix — renamed to `odx`/`ody`/`od`, caught by
-    `node --check` before any run.
-- The dev server died once during the long soak chain (connection
-  refused at the start of a play-test run); restarted by PID and the
-  runs re-done. No game code was involved.
+- **99/99 ALL PASS ×2 clean runs on final code** (runs 8+9; 97 v8 +
+  2 new). No failures in either run.
+- New checks: 7h Mistral (scan charts Mistral; xeno +6, ice +6 exact,
+  helium +8.6 scooped — Mistral sits inside Zephyr's scoop range, like
+  Wisp); System Master completes at 17 planets; 19c Cinder Dock hub
+  hides behind the flare banner (hub y 84–108, banner 92–124, drawn:
+  false).
+- Also confirmed in run 9: Nereid scan (coral +4, ice +6 exact);
+  Umbra scan (relic +2, platinum +4 exact); Tractor Beam (no beam:
+  near=null at 372 from Zephyr; beam installed: near=Zephyr at 280).
+- Three real test bugs found and fixed during the build (game right
+  every time):
+  - **Belt-rock knock (pre-existing, proven on v8 too)**: Mistral's
+    parking reaches belt 3, so a rock can knock the ship out of scan
+    range and the scan never completes — run 2 and run 3 both crashed
+    at 7f (Nereid timeout), and run 5's 7f charted Tethys instead
+    (coral +8 / ice +12 are Tethys's yields, not Nereid's). Fixed
+    with `scanTargetWithRetry` — it waits on the TARGET planet
+    charted (not the count), aborts if another planet charts, empties
+    the hold per attempt so wrong-planet grants don't pollute deltas,
+    and returns `{ok, attempt, before, after}`. 7b (Pyre), 7e (Wisp),
+    7f (Nereid), 7h (Mistral) converted to it with per-attempt delta
+    assertions.
+  - **Count-wait desync (run 6)**: 7f's retry charted Tethys, so
+    charted reached 7 before 7g started and 7g's `charted >= 7` wait
+    returned at once — Umbra stayed uncharted, relic 0 → 0,
+    platinum 0 → 0. Fixed by converting 7c (Vesper), 7d (Nocturne)
+    and 7g (Umbra) to `scanTargetWithRetry` too; the relic
+    assertions are now per-scan deltas (Nocturne +2, not cumulative
+    ≥ 4). Only 7a (first scan, charted 0 → 1) and 17d (after a fresh
+    reload) still use a count wait — both are safe.
+  - **Flare-window race (run 7)**: section 10 set `nextAt = time +
+    0.2` while a flare was ACTIVE, so the assignment was ignored
+    (and overwritten when the active ended) and the warn wait timed
+    out. Fixed by waiting for the flare to go idle first (warn 5 s +
+    active 4 s, so idle returns within ~10 s), then setting nextAt.
+  - `parkClearOfAll` replaced `clearOfMoons`: it tries 24 parking
+    directions 372 from Zephyr and picks the one maximising the min
+    distance to all uncharted planets/anomalies, requiring ≥295
+    (Zephyr at 280 stays nearest with beam range 310; nothing in
+    250 range without the beam).
 
 ## Soaks (devtools/soak.cjs, sequential — never concurrent with the play-test)
 
@@ -91,45 +108,47 @@ Live-game code (game/src except shots.js, which is staging-only) was
 unchanged after these runs, so they stand on the final code.
 
 - **Hard 180 s (run FIRST after the content change): PASS** —
-  state=play, charted 16/16, credits 5,157, log 60, mission time
-  138 s, errors 0. **Margin 42 s** (vs v7's 17 s; run-to-run variance
-  is large — v6 hard was 151 s, v7 163 s — but it finishes
-  comfortably with the 16th world in). **No tuning needed**: flare dps
-  stays 8, thrust fuel stays 2.0.
-- **Standard 180 s ×3: ALL PASS, 16/16 each** — run 1: 4,805 cr,
-  mission time 112 s (margin 68 s); run 2: 4,971 cr, 113 s (margin
-  67 s); run 3: 4,588 cr, 120 s (margin 60 s). Errors 0 in all three.
-- **Standard 60 s: PASS** — 8/16, 2,142 cr, mission time 59 s,
+  state=play, charted 17/17, credits 5,801, log 60, mission time
+  148 s, errors 0. **Margin 32 s** (vs v8's 42 s, v7's 17 s;
+  run-to-run variance is large — v6 hard was 151 s, v7 163 s — but it
+  finishes comfortably with the 17th world in). **No tuning needed**:
+  flare dps stays 8, thrust fuel stays 2.0.
+- **Standard 180 s ×3: ALL PASS, 17/17 each** — run 1: 4,990 cr,
+  mission time 122 s (margin 58 s); run 2: 5,384 cr, 136 s (margin
+  44 s); run 3: 5,490 cr, 129 s (margin 51 s). Errors 0 in all three.
+- **Standard 60 s: PASS** — 10/17, 2,304 cr, mission time 59 s,
   errors 0.
 
 ## Screenshots (devtools/shots.cjs, seed 7)
 
-Exactly 4, all < 256 KiB, all md5s differ from v7's, all visually
+Exactly 4, all < 256 KiB, all md5s differ from v8's, all visually
 checked:
 
 | file | size | md5 | notes |
 |---|---|---|---|
-| 1-cover.jpg | 77,757 B | a029410467ea20507ac77324c3de9562 | Planets 4/16, Contracts 2/14; Tethys + Nereid with moon ring; "✓ Thalassa" fully visible at the left edge |
-| 2-survey.jpg | 82,839 B | c07605a5eaa142bbac5dfbd0b601d4ea | Scanning Nereid (the moon drifted into the stand-off point, as in v7); SCANNING 68% clear above the Nereid label; Planets 1/16 |
-| 3-danger.jpg | 79,569 B | c81fca4a07b0dd176defbd0c19fb834e | Cinder disc + "Cinder" / "UNSCANNED" fully clear of the flare banner; Cinder Dock hub fully below the HUD; Thalassa nowhere in frame; flare banner + red edge glow; belt cluster |
-| 4-victory.jpg | 79,812 B | be091a845834e5be50a8a61f249f881a | GRAND SURVEY FILED; Planets 16/16, Anomalies 12/16, Discoveries 28, Scans 16, Contracts 5/14, 3,900 cr; no ghost labels |
+| 1-cover.jpg | 77,782 B | a1e049426d30a613d9a7cb614aaaf76f | Planets 4/17, Contracts 2/14; Tethys + Nereid with moon ring; "✓ Thalassa" fully visible at the left edge |
+| 2-survey.jpg | 82,900 B | e95d884687b8de5358a194dc6c8bea66 | Scanning Nereid (the moon drifted into the stand-off point, as in v7/v8); SCANNING 68% clear above the Nereid label; Planets 1/17 |
+| 3-danger.jpg | 79,374 B | 0f071b8ac8f34cf588bbc3baf18de800 | Cinder disc + "Cinder" / "UNSCANNED" fully clear of the flare banner; the cyan hub arc that peeked above the banner in v8 is gone — the hub hides by the new rule; Thalassa nowhere in frame; flare banner + red edge glow; belt cluster |
+| 4-victory.jpg | 79,789 B | 71f3af8f53e2a677dda403590d6804c1 | GRAND SURVEY FILED; Planets 17/17, Anomalies 12/16, Discoveries 29, Scans 17, Contracts 5/14, 3,900 cr; "Comet Asha" label complete; no ghost labels |
 
 ## Fresh-dir run (dossier determinism)
 
 - Copy of the 24 repo files to a clean dir, `MAKEFUN_OUTPUT_DIR=out
   node main.ts`, exit 0.
-- dossier.json: 557,726 B, sha256
-  `d676ece002a7d66f80bd3c47573807b264cb7c14d4d8c8f2c9911a742e279efe`.
+- dossier.json: 559,482 B, sha256
+  `383a133c368781f5e61f14adc761b850ef9f8df363d30bd0f6e3ea648c7842e7`.
 - Determinism: two runs byte-identical (sha256 matches).
 
 ## Exposures
 
-- Hard-mode margin is the tightest number (v7: 17 s; v8: 42 s on one
-  run — re-check after any further content change; tune flare dps
-  8→7 or thrust fuel 2.0→1.8 only if a soak shows it cannot finish).
+- Hard-mode margin is the tightest number (v7: 17 s; v8: 42 s; v9:
+  32 s on one run — re-check after any further content change; tune
+  flare dps 8→7 or thrust fuel 2.0→1.8 only if a soak shows it cannot
+  finish).
 - Wisp scan always scoops helium too (hold-cap behaviour documented
   in the play-test); a player scanning with a nearly-full hold loses
-  the ice samples to the cap — genuine game behaviour.
+  the ice samples to the cap — genuine game behaviour. Mistral scans
+  the same way (helium +8.6 scooped during the 2.6 s scan).
 - Holding Space after a Nereid scan starts a Tethys scan (ship parks
   250 from Tethys, inside scan range — expected).
 - Belt 1 puts Thalassa (880) inside the band, Pyre (960) at its edge
@@ -137,26 +156,28 @@ checked:
   (unavoidable) but invisible in the staged frame.
 - Clip rule hides labels ≥50% off-screen only (per-label clipping
   skipped, see above).
-- Umbra scan: the play-test parks 250 from Nocturne on the far side
-  to avoid scanning Nocturne instead — same pattern as Nereid.
+- Mistral scan: the play-test parks 350 from Zephyr on the far side
+  to avoid scanning Zephyr instead — same pattern as Wisp.
 - In the danger shot, one "? anomaly" label hides behind the log
   panel (the frame shift moved it under the panel top) — the
   label-hiding rule working as designed, not a defect.
-- The v8 danger staging is the only file that touches the frame:
+- The v9 danger staging is the only file that touches the frame:
   game/src/shots.js (danger() nudge) + the play-test checks. The live
   game is unchanged from the soak runs.
 
-## v9 candidate
+## v10 candidate
 
 - Defend the hard-mode margin first (re-run hard 180 s after any
-  content change).
-- A 17th world must be another moon — every host now has one
-  (Zephyr/Wisp, Tethys/Nereid, Nocturne/Umbra); orbit 2200 is the
-  in-world max, so no new star-orbit world fits. A moon needs a
-  distinct yield and a far-side play-test pattern.
+  content change). The margin is the tightest number and the 17th
+  world cost ~10 s of it (42 s → 32 s).
+- No 18th world fits cleanly: every host now has a moon (Zephyr has
+  two: Wisp + Mistral); a third moon would crowd the moon-orbit
+  geometry, and orbit 2200 is the in-world max, so no new star-orbit
+  world fits. v10 should be polish, not content.
 - Optional per-label clipping (still unimplemented; only if a
   truncated-label defect is actually observed).
-- Optional: station hub hiding rule — hubs currently draw regardless
-  of panels (the danger staging now works around it); a hub-behind-HUD
-  rule would change live rendering, so it needs a design decision
-  first.
+- Optional: the belt-rock knock is a real gameplay flake — a rock can
+  knock the ship out of scan range mid-scan. A scan that pauses
+  (rather than resetting) when the ship is knocked out of range would
+  make scanning feel fairer; it is a live-game change, so it needs a
+  design decision and a re-soak.
