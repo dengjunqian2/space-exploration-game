@@ -947,6 +947,20 @@ async function main() {
   });
   check('danger shot Cinder label clears the flare banner', cinderLabel === null || cinderLabel.top >= 132, cinderLabel ? `Cinder label y ${cinderLabel.top.toFixed(1)}–${cinderLabel.bottom.toFixed(1)} (banner bottom 124)` : 'label hidden');
 
+  // 20. The v11 label fix: a world label hides behind the hint banner
+  // instead of ghosting through it. In the v10 survey shot the long
+  // paused-scan hint ("Scan of Cinder paused — drift back into range
+  // to resume") sat over the lower edge of the "Vela Prime" label,
+  // because labelHidden did not know about hintRect. The staged
+  // survey frame now hides the star label outright, and the paused
+  // scan readout still shows.
+  await page.goto(BASE + '?shot=survey&seed=7', { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__shotReady === true, null, { timeout: 120000 });
+  const surveyDbg = await g(() => window.__game.debugLabels());
+  const surveyStar = surveyDbg.labels.some((l) => l.text === 'Vela Prime');
+  check('survey shot Vela Prime label hides behind the pause hint', !surveyStar, surveyDbg.labels.map((l) => l.text).join(', ') || 'no labels');
+  check('survey shot paused scan readout still shows', !!surveyDbg.scanText && surveyDbg.scanText.text.startsWith('SCAN PAUSED'), surveyDbg.scanText ? surveyDbg.scanText.text : 'no scan text');
+
   // 18. No errors, no failed or external requests.
   check('no console/page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
   check('no failed requests', failedRequests.length === 0, failedRequests.join(', '));
