@@ -171,6 +171,57 @@ function danger(world) {
     ship.vx = 120;
     ship.vy = 60;
     ship.angle = Math.atan2(60, 120);
+    // Nudge the frame so Cinder's disc AND its name label clear the
+    // top banners. The camera centres the ship (same math as
+    // render.js cameraFor: the camera is the ship's position minus
+    // half the view, clamped to the world), so moving the ship moves
+    // every body on screen by the same amount. In v7 the disc sat at
+    // screen y 57–149: cut by the HUD (y 12–76) and the flare banner
+    // (y 92–124). Pushing the disc below the banner left the name
+    // label — drawn 16 px above the disc, its rect top 26.5 px above
+    // the disc's top — half behind the banner. So the nudge targets
+    // the label: its rect top must clear the banner's bottom (124) by
+    // 8 px, which puts the disc's top at 159 and the planet's centre
+    // at screen y 205. If that spot is unreachable (the camera clamps
+    // at the world's edge), push the disc off-frame at the top
+    // instead; if neither is reachable, leave the parking spot alone
+    // and the play-test's framing check will catch it.
+    const camY = (y) => Math.max(400, Math.min(4000, y)) - 400;
+    const CLEAR = 8;
+    const cinder = world.state.planets.find((p) => p.id === 'cinder');
+    if (cinder) {
+      const discTop = cinder.y - camY(ship.y) - cinder.r;
+      const discBottom = cinder.y - camY(ship.y) + cinder.r;
+      const BANNER_BOTTOM = 124; // flare banner y 92–124
+      const LABEL_ABOVE_DISC = 26.5; // name label rect top vs disc top
+      if (discTop < BANNER_BOTTOM + CLEAR + LABEL_ABOVE_DISC && discBottom > 0) {
+        const wantShipY = cinder.y - (BANNER_BOTTOM + CLEAR + LABEL_ABOVE_DISC + cinder.r) + 400;
+        if (wantShipY >= 400 && wantShipY <= 4000) ship.y = wantShipY;
+        else {
+          const offShipY = cinder.y + cinder.r + CLEAR + 400;
+          if (offShipY >= 400 && offShipY <= 4000) ship.y = offShipY;
+        }
+      }
+    }
+    // The nudge above moved the whole frame down, which dragged
+    // Cinder Dock's hub under the HUD: the hub is a station body, so
+    // it draws regardless of the label rule, and its top half sat
+    // behind the HUD panel with only a cyan arc peeking out. Push the
+    // frame a little further down so the hub's top clears the HUD's
+    // bottom edge (76) by 8 px. This only ever moves the ship up,
+    // which moves Cinder further down — it can never undo the label
+    // clearance above. If the spot is unreachable, leave it and the
+    // play-test's framing check will catch it.
+    const dock = world.state.stations.find((s) => s.name === 'Cinder Dock');
+    if (dock) {
+      const dockSy = dock.y - camY(ship.y);
+      const HUB_R = 12;
+      const HUD_BOTTOM = 76;
+      if (dockSy - HUB_R < HUD_BOTTOM + CLEAR && dockSy + HUB_R > 0) {
+        const wantShipY = dock.y - (HUD_BOTTOM + CLEAR + HUB_R) + 400;
+        if (wantShipY >= 400 && wantShipY <= 4000) ship.y = wantShipY;
+      }
+    }
   }
   return { screen: SCREEN_PLAY, best: 0, overCause: 'asteroid' };
 }
@@ -191,9 +242,9 @@ function victory(world) {
       extra += 1;
     }
   }
-  // 15 charted planets + the relic + 11 extra anomalies = 27 discoveries.
-  world.state.stats.discoveries = 27;
-  world.state.stats.scans = 15;
+  // 16 charted planets + the relic + 11 extra anomalies = 28 discoveries.
+  world.state.stats.discoveries = 28;
+  world.state.stats.scans = 16;
   world.state.stats.creditsEarned = 3900;
   ship.credits = 3900;
   ship.cargo.titanium = 12;

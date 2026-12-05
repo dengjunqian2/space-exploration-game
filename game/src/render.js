@@ -682,14 +682,16 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     text('STARFALL FRONTIER', VIEW.width / 2, 150, 64, '#dfe9f5', 'center', 'bold');
-    text('A survey ship. Fourteen worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
+    text('A survey ship. Sixteen worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
     text('Chart every planet of the Vela Reach, find the Starfall Relic,', VIEW.width / 2, 250, 16, COLORS.text, 'center');
     text('and file the survey at Meridian Gate — before your fuel runs out.', VIEW.width / 2, 274, 16, COLORS.text, 'center');
     panel(VIEW.width / 2 - 330, 310, 660, 190, 0.85);
-    text('THE VELA REACH — 15 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
+    text('THE VELA REACH — 16 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
     const names = state.planets.map((p) => p.name);
-    text(names.slice(0, 7).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
-    text(names.slice(7).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
+    // Sixteen names now, so the two title rows split 8 and 8 (7 and 8
+    // in v7): each row stays under ~900 px at 15 px type.
+    text(names.slice(0, 8).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
+    text(names.slice(8).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
     text('16 anomaly sites  ·  4 stations  ·  14 contracts  ·  8 ship upgrades', VIEW.width / 2, 424, 14, COLORS.text, 'center');
     text('Asteroid belts and solar flares guard the good survey sites.', VIEW.width / 2, 450, 13, COLORS.dim, 'center');
     text('WASD / ARROWS thrust      SHIFT boost      SPACE hold to scan', VIEW.width / 2, 478, 14, COLORS.text, 'center');
@@ -823,7 +825,7 @@ export function createRenderer(canvas) {
     panel(VIEW.width / 2 - 320, 110, 640, 520, 0.94);
     text('HOW TO EXPLORE', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     const lines = [
-      ['Goal', 'Chart all 15 planets, find the Starfall Relic, dock at Meridian Gate.'],
+      ['Goal', 'Chart all 16 planets, find the Starfall Relic, dock at Meridian Gate.'],
       ['Fly', 'WASD or arrows thrust. SHIFT boosts (drinks fuel). Click the map to autopilot.'],
       ['Scan', 'Fly within range of a planet or anomaly and hold SPACE until the ring closes.'],
       ['Fuel', 'Thrust and boost burn fuel. Refuel at stations — or scoop helium-3 near Zephyr.'],
