@@ -113,6 +113,16 @@ async function main() {
   await page.keyboard.up('Space');
   check('scan finds the anomaly', true);
 
+  // 7b. Scanning the new world Pyre charts it and yields platinum.
+  const pyre = await g(() => { const p = window.__game.debug.planet('pyre'); return { x: p.x, y: p.y, r: p.r }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: pyre.x, y: pyre.y });
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.charted >= 2, 8000, 'pyre charted');
+  await page.keyboard.up('Space');
+  const platinum = await g(() => window.__game.ship.cargo.platinum);
+  check('scan charts Pyre', (await g(() => window.__game.debug.planet('pyre').charted)) === true);
+  check('Pyre survey yields platinum', platinum > 0, `platinum ${platinum}`);
+
   // 8. Gas scooping near Zephyr adds helium-3.
   const zephyr = await g(() => { const p = window.__game.debug.planet('zephyr'); return { x: p.x, y: p.y, r: p.r }; });
   await g(({ x, y }) => window.__game.debug.teleport(x, y + 200), { x: zephyr.x, y: zephyr.y });
@@ -160,6 +170,16 @@ async function main() {
   await sleep(300);
   check('E undocks', (await g(() => window.__game.state)) === 'play', `state=${await g(() => window.__game.state)}`);
 
+  // 11b. The new station docks too.
+  const anchorage = await g(() => { const s = window.__game.debug.station('anchorage'); return { x: s.x, y: s.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), anchorage);
+  await page.keyboard.press('KeyE');
+  await sleep(400);
+  check('E docks at Tethys Anchorage', (await g(() => window.__game.state)) === 'docked' && (await g(() => window.__game.dockedAt())) === 'anchorage', `state=${await g(() => window.__game.state)}`);
+  await page.keyboard.press('KeyE');
+  await sleep(300);
+  check('E undocks from the Anchorage', (await g(() => window.__game.state)) === 'play');
+
   // 12. Overlays: contracts, log, help open and close.
   await page.keyboard.press('KeyC');
   await sleep(200);
@@ -202,12 +222,72 @@ async function main() {
   await waitFor(page, () => window.__game.state === 'victory', 5000, 'victory screen');
   check('docking at home files the victory', true);
   const stats = await g(() => window.__game.world.stats);
-  check('victory stats recorded', stats.scans >= 9 && stats.discoveries >= 10, `scans ${stats.scans}, discoveries ${stats.discoveries}`);
+  check('victory stats recorded', stats.scans >= 11 && stats.discoveries >= 12, `scans ${stats.scans}, discoveries ${stats.discoveries}`);
 
   // 15. R restarts instantly with a clean state.
   await page.keyboard.press('KeyR');
   await sleep(400);
   check('R restarts with a clean state', (await g(() => window.__game.state)) === 'play' && (await g(() => window.__game.charted)) === 0, `state=${await g(() => window.__game.state)}, charted=${await g(() => window.__game.charted)}`);
+
+  // 15b. The new upgrades: the Tractor Beam extends scan range, the
+  // Afterburner cuts boost fuel burn. Fresh state after the restart.
+  await g(() => window.__game.debug.giveCredits(2000));
+  // Measure a 1 s boost burn with no Afterburner first.
+  const fuelB0 = await g(() => window.__game.ship.fuel);
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('Shift');
+  await sleep(1000);
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('ArrowRight');
+  const fuelB1 = await g(() => window.__game.ship.fuel);
+  const burnPlain = fuelB0 - fuelB1;
+  // Without the Tractor Beam, Zephyr is out of scan range at 280 units.
+  const zephyr2 = await g(() => { const p = window.__game.debug.planet('zephyr'); return { x: p.x, y: p.y, r: p.r }; });
+  await g(({ x, y, r }) => window.__game.debug.teleport(x, y + r + 280), zephyr2);
+  check('no scan range without the Tractor Beam', (await g(() => window.__game.nearScan())) === null, `near=${await g(() => window.__game.nearScan())}`);
+  // Dock at Meridian and buy both upgrades.
+  const home2 = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), home2);
+  await page.keyboard.press('KeyE');
+  await sleep(400);
+  await page.mouse.click(640, 629);
+  await sleep(300);
+  check('Tractor Beam installs', (await g(() => window.__game.world.upgrades.tractor)) === 1);
+  await page.mouse.click(640, 663);
+  await sleep(300);
+  check('Afterburner installs', (await g(() => window.__game.world.upgrades.afterburner)) === 1);
+  // Undock and re-check the scan from the same stand-off.
+  await page.keyboard.press('KeyE');
+  await sleep(300);
+  await g(({ x, y, r }) => window.__game.debug.teleport(x, y + r + 280), zephyr2);
+  check('Tractor Beam reaches Zephyr at 280 units', (await g(() => window.__game.nearScan())) === 'Zephyr', `near=${await g(() => window.__game.nearScan())}`);
+  // Refuel, then measure the boosted burn again.
+  const home3 = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), home3);
+  await page.keyboard.press('KeyE');
+  await sleep(400);
+  await page.mouse.click(640 - 300 + 145, 300 + 20);
+  await sleep(300);
+  await page.keyboard.press('KeyE');
+  await sleep(300);
+  const fuelA0 = await g(() => window.__game.ship.fuel);
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('Shift');
+  await sleep(1000);
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('ArrowRight');
+  const fuelA1 = await g(() => window.__game.ship.fuel);
+  const burnAfter = fuelA0 - fuelA1;
+  check('Afterburner cuts boost fuel burn', burnAfter < burnPlain * 0.75, `burn ${burnPlain.toFixed(1)} -> ${burnAfter.toFixed(1)}`);
+
+  // 15c. The Anomaly Hunter contract pays at 8 finds — and the relic
+  // contract still waits for the relic itself.
+  await g(() => {
+    const ids = ['wayfarer', 'asha', 'blackbox', 'frozen-signal', 'crystal', 'relay', 'ghost', 'void-bloom'];
+    for (const id of ids) window.__game.debug.findAnomaly(id);
+  });
+  check('Anomaly Hunter completes at 8 finds', await g(() => window.__game.world.contracts.find((c) => c.id === 'anomaly-hunter').done));
+  check('relic contract waits for the relic', !(await g(() => window.__game.world.contracts.find((c) => c.id === 'starfall').done)));
 
   // 16. No errors, no failed or external requests.
   check('no console/page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
