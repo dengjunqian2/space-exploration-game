@@ -54,6 +54,13 @@ async function main() {
   await sleep(300);
   check('ENTER launches play', (await g(() => window.__game.state)) === 'play');
 
+  // 2b. The HUD gives the mission clock its own slot: the contracts
+  // count ends well before the clock starts, and the cargo line ends
+  // before the FUEL bar (v1/v2 ran them together).
+  const hud = await g(() => window.__game.hudLayout());
+  check('HUD clock has its own slot', hud && hud.timeX - hud.contractsEnd >= 20 && hud.planetsEnd < hud.contractsX, hud ? `planets ends ${hud.planetsEnd.toFixed(0)}, contracts ${hud.contractsX}–${hud.contractsEnd.toFixed(0)}, time at ${hud.timeX}` : 'no layout');
+  check('HUD cargo ends before FUEL', hud && hud.cargoEnd <= hud.fuelX, hud ? `cargo ends ${hud.cargoEnd.toFixed(0)}, FUEL at ${hud.fuelX}` : 'no layout');
+
   // 3. Thrust moves the ship and builds speed.
   const x0 = await g(() => window.__game.ship.x);
   await page.keyboard.down('ArrowRight');
@@ -122,6 +129,16 @@ async function main() {
   const platinum = await g(() => window.__game.ship.cargo.platinum);
   check('scan charts Pyre', (await g(() => window.__game.debug.planet('pyre').charted)) === true);
   check('Pyre survey yields platinum', platinum > 0, `platinum ${platinum}`);
+
+  // 7c. Scanning the new far world Vesper charts it and yields relics.
+  const vesper = await g(() => { const p = window.__game.debug.planet('vesper'); return { x: p.x, y: p.y, r: p.r }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: vesper.x, y: vesper.y });
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.charted >= 3, 8000, 'vesper charted');
+  await page.keyboard.up('Space');
+  const relics = await g(() => window.__game.ship.cargo.relic);
+  check('scan charts Vesper', (await g(() => window.__game.debug.planet('vesper').charted)) === true);
+  check('Vesper survey yields relics', relics > 0, `relics ${relics}`);
 
   // 8. Gas scooping near Zephyr adds helium-3.
   const zephyr = await g(() => { const p = window.__game.debug.planet('zephyr'); return { x: p.x, y: p.y, r: p.r }; });
@@ -216,13 +233,14 @@ async function main() {
   await waitFor(page, () => window.__game.world.anomalies.find((a) => a.id === 'relic').found, 8000, 'relic found');
   await page.keyboard.up('Space');
   check('relic found, survey ready', (await g(() => window.__game.world.won)) === true);
+  check('System Master completes at 12 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
   const home = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
   await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), home);
   await page.keyboard.press('KeyE');
   await waitFor(page, () => window.__game.state === 'victory', 5000, 'victory screen');
   check('docking at home files the victory', true);
   const stats = await g(() => window.__game.world.stats);
-  check('victory stats recorded', stats.scans >= 11 && stats.discoveries >= 12, `scans ${stats.scans}, discoveries ${stats.discoveries}`);
+  check('victory stats recorded', stats.scans >= 12 && stats.discoveries >= 13, `scans ${stats.scans}, discoveries ${stats.discoveries}`);
 
   // 15. R restarts instantly with a clean state.
   await page.keyboard.press('KeyR');
@@ -288,6 +306,29 @@ async function main() {
   });
   check('Anomaly Hunter completes at 8 finds', await g(() => window.__game.world.contracts.find((c) => c.id === 'anomaly-hunter').done));
   check('relic contract waits for the relic', !(await g(() => window.__game.world.contracts.find((c) => c.id === 'starfall').done)));
+  // The Deep Survey tier pays at 12 finds: the 8 above plus four
+  // more make 12 (the Monolith from check 7 was wiped by the R
+  // restart in section 15, so it counts again here).
+  await g(() => {
+    for (const id of ['monolith', 'whisper', 'silence', 'glass']) window.__game.debug.findAnomaly(id);
+  });
+  check('Deep Survey completes at 12 finds', await g(() => window.__game.world.contracts.find((c) => c.id === 'deep-survey').done));
+
+  // 15d. Station discount: Cinder Dock cuts the ION ENGINE 20%.
+  // Engine level 1 costs 150 list, 120 at the Dock.
+  const dock = await g(() => { const s = window.__game.debug.station('cinder-dock'); return { x: s.x, y: s.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), dock);
+  await page.keyboard.press('KeyE');
+  await sleep(400);
+  check('E docks at Cinder Dock', (await g(() => window.__game.state)) === 'docked' && (await g(() => window.__game.dockedAt())) === 'cinder-dock', `state=${await g(() => window.__game.state)}`);
+  const creditsD0 = await g(() => window.__game.ship.credits);
+  await page.mouse.click(640, 425);
+  await sleep(300);
+  const creditsD1 = await g(() => window.__game.ship.credits);
+  check('Cinder Dock sells the engine 20% off', (await g(() => window.__game.world.upgrades.engine)) === 1 && creditsD0 - creditsD1 === 120, `credits ${creditsD0} -> ${creditsD1}`);
+  await page.keyboard.press('KeyE');
+  await sleep(300);
+  check('E undocks from Cinder Dock', (await g(() => window.__game.state)) === 'play');
 
   // 16. No errors, no failed or external requests.
   check('no console/page errors', errors.length === 0, errors.join(' | ').slice(0, 300));

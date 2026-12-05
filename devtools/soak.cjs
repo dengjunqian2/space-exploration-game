@@ -3,7 +3,7 @@
 // uncharted planet, hold SPACE to scan when in range, dock and refuel
 // when fuel runs low. Passes with no errors and at least one planet
 // charted. A 180-second run should finish the whole survey: chart all
-// eleven planets and find the relic.
+// twelve planets and find the relic.
 const { chromium } = require('/home/hatch/workspace/pwtest2/node_modules/playwright-core');
 
 const SECONDS = Number(process.argv[2] || 60);
@@ -96,17 +96,22 @@ async function main() {
       });
       if (relic.found) break;
       const d = Math.hypot(relic.x - snap.ship.x, relic.y - snap.ship.y);
-      if (d < 120) {
-        await setKeys(new Set(['Space']));
+      if (d < 150) {
+        await setKeys(scanKeys(snap.ship));
       } else {
-        await setKeys(steerKeys(snap.ship, relic.x, relic.y));
+        await setKeys(steerKeys(snap.ship, relic.x, relic.y, snap.ship.fuel > 50));
       }
       await sleep(250);
       continue;
     }
     const d = Math.hypot(target.x - snap.ship.x, target.y - snap.ship.y) - target.r;
-    if (d < 130) {
-      await setKeys(new Set(['Space']));
+    // Scan while the surface distance is under 200: the game's scan
+    // range is 250, so 200 leaves margin for braking drift, and the
+    // ship no longer has to sit exactly on the stand-off point (v2
+    // used 130, barely inside the r+140 stand-off, so the ship
+    // hovered just out of its own scan trigger for 30 s at a time).
+    if (d < 200) {
+      await setKeys(scanKeys(snap.ship));
     } else {
       // Aim at a stand-off point just outside the planet.
       const dx = target.x - snap.ship.x;
@@ -114,13 +119,13 @@ async function main() {
       const dist = Math.hypot(dx, dy);
       const sx = target.x - (dx / dist) * (target.r + 140);
       const sy = target.y - (dy / dist) * (target.r + 140);
-      await setKeys(steerKeys(snap.ship, sx, sy));
+      await setKeys(steerKeys(snap.ship, sx, sy, snap.ship.fuel > 50));
     }
     await sleep(250);
     const elapsed = Math.floor((Date.now() - start) / 1000);
     if (elapsed - lastReport >= 15) {
       lastReport = elapsed;
-      console.log(`${elapsed}s: charted ${snap.charted}/11, fuel ${snap.ship.fuel.toFixed(0)}, hull ${snap.ship.hull.toFixed(0)}`);
+      console.log(`${elapsed}s: charted ${snap.charted}/12, fuel ${snap.ship.fuel.toFixed(0)}, hull ${snap.ship.hull.toFixed(0)}`);
     }
   }
   await setKeys(new Set());
@@ -131,7 +136,7 @@ async function main() {
     log: window.__game.log.length,
     time: Math.floor(window.__game.world.time),
   }));
-  console.log(`SOAK ${SECONDS}s: state=${final.state}, charted=${final.charted}/11, credits=${final.credits}, log=${final.log}, mission time=${final.time}s, errors=${errors.length}`);
+  console.log(`SOAK ${SECONDS}s: state=${final.state}, charted=${final.charted}/12, credits=${final.credits}, log=${final.log}, mission time=${final.time}s, errors=${errors.length}`);
   if (errors.length > 0) console.log('ERRORS:', errors.join(' | ').slice(0, 500));
   const ok = errors.length === 0 && final.charted >= 1 && final.state !== 'over';
   console.log(ok ? 'SOAK PASS' : 'SOAK FAIL');
@@ -139,7 +144,24 @@ async function main() {
   await browser.close();
 }
 
-function steerKeys(ship, tx, ty) {
+// Keys for holding a scan: SPACE, plus braking thrust while the ship
+// is still moving fast. A scan takes 2.6 s, and a ship arriving at
+// 300 u/s drifts out of scan range in under a second if it does not
+// brake — the v2 driver held only SPACE, so most scans broke and the
+// ship had to re-approach, which is why the first chart took 30–45 s.
+function scanKeys(ship) {
+  const want = new Set(['Space']);
+  const speed = Math.hypot(ship.vx, ship.vy);
+  if (speed > 80) {
+    if (ship.vx > 40) want.add('ArrowLeft');
+    if (ship.vx < -40) want.add('ArrowRight');
+    if (ship.vy > 40) want.add('ArrowUp');
+    if (ship.vy < -40) want.add('ArrowDown');
+  }
+  return want;
+}
+
+function steerKeys(ship, tx, ty, boost) {
   const dx = tx - ship.x;
   const dy = ty - ship.y;
   const d = Math.hypot(dx, dy);
@@ -158,6 +180,10 @@ function steerKeys(ship, tx, ty) {
   else if (dx < -30) want.add('ArrowLeft');
   if (dy > 30) want.add('ArrowDown');
   else if (dy < -30) want.add('ArrowUp');
+  // Boost on long transits, when the caller says fuel allows it: the
+  // far worlds are too slow to reach on plain thrust inside 180 s.
+  // Never while braking, and never once the ship is already fast.
+  if (boost && d > 500 && speed < 300) want.add('Shift');
   return want;
 }
 
