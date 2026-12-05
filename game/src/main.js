@@ -413,7 +413,9 @@ function runGame() {
     };
     world.step(STEP, controls, false);
     audio.setEngine(Math.hypot(world.state.ship.vx, world.state.ship.vy) / world.maxSpeed(), true);
-    audio.setScan(!!world.state.ship.scanning);
+    // The scan hum runs only while a scan is actually advancing: a
+    // paused scan (knocked out of range) is silent until it resumes.
+    audio.setScan(!!world.state.ship.scanning && !world.state.ship.scanning.paused);
     drainEvents();
   }
 

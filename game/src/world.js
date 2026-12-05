@@ -208,6 +208,34 @@ export function createWorld(random) {
     return best;
   }
 
+  // Whether a scan's body is still close enough to scan: the same
+  // range test nearestScannable() uses. A body already charted or
+  // found can never be a scan target, so it is out of range by
+  // definition (only the debug chartAll hook could chart one
+  // mid-scan, and the scan must not resume onto it).
+  function scanTargetInRange(scan) {
+    const ship = state.ship;
+    if (scan.target.charted || scan.target.found) return false;
+    if (scan.kind === 'planet') {
+      const p = scan.target;
+      return Math.hypot(p.x - ship.x, p.y - ship.y) - p.r < scanRange();
+    }
+    const a = scan.target;
+    return Math.hypot(a.x - ship.x, a.y - ship.y) < SHIP.anomalyRange;
+  }
+
+  // Advance one scan by a step, ticking the audio at each quarter and
+  // finishing (and clearing) it at 100%.
+  function advanceScan(scan, dt) {
+    const prevQuarter = Math.floor(scan.progress * 4);
+    scan.progress += dt / scanSecondsFor(scan.kind);
+    if (Math.floor(scan.progress * 4) > prevQuarter) events.push({ type: 'scan-tick' });
+    if (scan.progress >= 1) {
+      state.ship.scanning = null;
+      finishScan(scan);
+    }
+  }
+
   function nearestStation() {
     const ship = state.ship;
     for (const station of state.stations) {
@@ -422,19 +450,30 @@ export function createWorld(random) {
       }
     }
 
-    // Scanning: hold SPACE near an uncharted body.
-    const target = nearestScannable();
-    if (controls && controls.scan && target && !state.dockedAt) {
-      if (!ship.scanning || ship.scanning.target !== target.target) {
-        ship.scanning = { kind: target.kind, target: target.target, progress: 0 };
-      }
+    // Scanning: hold SPACE near an uncharted body. A scan knocked out
+    // of range PAUSES instead of resetting: the ring holds its
+    // progress while the ship is out of range, and resumes the moment
+    // the same body is back in range — keep holding SPACE. Releasing
+    // SPACE (or docking) still clears the scan, and drifting into
+    // range of a different body starts a fresh scan on that one.
+    if (controls && controls.scan && !state.dockedAt) {
       const scan = ship.scanning;
-      const prevQuarter = Math.floor(scan.progress * 4);
-      scan.progress += dt / scanSecondsFor(scan.kind);
-      if (Math.floor(scan.progress * 4) > prevQuarter) events.push({ type: 'scan-tick' });
-      if (scan.progress >= 1) {
-        ship.scanning = null;
-        finishScan(scan);
+      if (scan && scanTargetInRange(scan)) {
+        // The paused (or running) scan's body is in range: resume it.
+        scan.paused = false;
+        advanceScan(scan, dt);
+      } else {
+        const target = nearestScannable();
+        if (target) {
+          // A body is nearest: a fresh scan on it (progress 0). This
+          // also covers a paused scan whose body is out of range while
+          // another body is near — the old progress is lost, as before.
+          ship.scanning = { kind: target.kind, target: target.target, progress: 0, paused: false };
+          advanceScan(ship.scanning, dt);
+        } else if (scan) {
+          // Nothing in range: hold the progress, do not reset.
+          scan.paused = true;
+        }
       }
     } else {
       ship.scanning = null;

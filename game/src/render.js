@@ -474,10 +474,15 @@ export function createRenderer(canvas) {
       // r+16, so the two ran together on the survey shot). If the spot
       // above is behind a panel, the readout goes below the target
       // instead of hiding.
-      const scanText = `SCANNING ${Math.floor(ship.scanning.progress * 100)}%`;
+      // A paused scan keeps its ring frozen at the held progress and
+      // reads SCAN PAUSED, so the player can tell it apart from a
+      // running scan at a glance.
+      const scanText = ship.scanning.paused
+        ? `SCAN PAUSED ${Math.floor(ship.scanning.progress * 100)}%`
+        : `SCANNING ${Math.floor(ship.scanning.progress * 100)}%`;
       let scanY = ty - (t.r || 20) - 44;
       if (labelHidden(tx, scanY, scanText, 13, 'bold')) scanY = ty + (t.r || 20) + 30;
-      text(scanText, tx, scanY, 13, COLORS.gold, 'center', 'bold');
+      text(scanText, tx, scanY, 13, ship.scanning.paused ? COLORS.dim : COLORS.gold, 'center', 'bold');
       ctx.font = 'bold 13px system-ui, sans-serif';
       lastScanText = { text: scanText, x: tx, y: scanY, w: ctx.measureText(scanText).width + 8, h: 21 };
       ctx.strokeStyle = 'rgba(255, 215, 106, 0.5)';
@@ -653,7 +658,9 @@ export function createRenderer(canvas) {
     if (state.dockedAt) return '';
     const station = ui.nearStation;
     if (station) return `Press E to dock at ${station.name}`;
-    if (ship.scanning) return `Scanning ${ship.scanning.target.name}… keep holding SPACE`;
+    if (ship.scanning) return ship.scanning.paused
+      ? `Scan of ${ship.scanning.target.name} paused — drift back into range to resume`
+      : `Scanning ${ship.scanning.target.name}… keep holding SPACE`;
     if (ui.nearScan) return `Hold SPACE to scan ${ui.nearScan.target.name}`;
     if (ui.nearAnomaly) return `Hold SPACE to investigate the anomaly`;
     return null;
@@ -838,6 +845,8 @@ export function createRenderer(canvas) {
       ['Goal', 'Chart all 17 planets, find the Starfall Relic, dock at Meridian Gate.'],
       ['Fly', 'WASD or arrows thrust. SHIFT boosts (drinks fuel). Click the map to autopilot.'],
       ['Scan', 'Fly within range of a planet or anomaly and hold SPACE until the ring closes.'],
+      ['', 'If a rock knocks you out of range, the scan pauses and resumes when you drift back —'],
+      ['', 'keep holding SPACE. Letting go of SPACE clears the scan.'],
       ['Fuel', 'Thrust and boost burn fuel. Refuel at stations — or scoop helium-3 near Zephyr.'],
       ['Cargo', 'Scans pay in resources. Sell them at any station;'],
       ['', 'Cinder Dock pays ×1.5 for titanium, Zephyr Rig ×1.5 for helium-3,'],

@@ -41,13 +41,15 @@ function flyTo(world, x, y, maxSeconds) {
 
 // Hold SPACE near a planet or anomaly until the scan completes.
 // `target` is the body being scanned, so completion is told apart from
-// drifting out of range (which also clears the scan).
+// a scan that stalls: since v10 a knock out of range PAUSES the scan
+// instead of clearing it, so the loop waits out the window rather
+// than returning false early.
 function scanUntilDone(world, target, maxSeconds) {
   const steps = Math.floor(maxSeconds / SAMPLE);
   for (let i = 0; i < steps; i += 1) {
     world.step(SAMPLE, { tx: 0, ty: 0, boost: false, scan: true }, false);
     if (target.charted || target.found) return true;
-    if (!world.state.ship.scanning) return false; // drifted out of range
+    if (!world.state.ship.scanning) return false; // cleared (docked or released)
     if (world.state.over) return false;
   }
   return false;
@@ -97,23 +99,54 @@ function survey(world) {
   world.reset();
   const byId = (id) => world.state.planets.find((p) => p.id === id);
   chartPlanet(world, byId('auralis'));
-  const tethys = byId('tethys');
+  const cinder = byId('cinder');
   const ship = world.state.ship;
-  const dx = tethys.x - ship.x;
-  const dy = tethys.y - ship.y;
+  const dx = cinder.x - ship.x;
+  const dy = cinder.y - ship.y;
   const d = Math.hypot(dx, dy);
-  const standOff = tethys.r + 100;
-  flyTo(world, tethys.x - (dx / d) * standOff, tethys.y - (dy / d) * standOff, 40);
-  // Hold the scan until the ring is about two-thirds closed, then
-  // freeze the frame mid-scan. The stand-off keeps the whole planet
-  // below the HUD bar. v5 freezes at 68% (62% in v4): the ring is
-  // further round and the readout reads SCANNING 68%.
+  const standOff = cinder.r + 100;
+  flyTo(world, cinder.x - (dx / d) * standOff, cinder.y - (dy / d) * standOff, 40);
+  // Hold the scan until the ring is about half closed, then stage the
+  // v10 scan-pause: knock the ship out of range mid-scan (the same
+  // state a belt rock produces) and freeze the frame on the paused
+  // readout. Cinder has no moon, so the scan target is Cinder itself.
+  // (v10 first attempt staged this on Tethys, whose moon Nereid stole
+  // the scan — and the knock, measured from Tethys, left Nereid in
+  // range, so the scan never paused and Tethys slid off-frame.) The
+  // knock moves the ship radially away from the target by just enough
+  // to clear its range, so the target — and the ring and readout drawn
+  // on it — stay in frame. v9 froze at 68% mid-scan on Tethys
+  // (SCANNING 68%).
   const steps = Math.floor(12 / SAMPLE);
   for (let i = 0; i < steps; i += 1) {
     world.step(SAMPLE, { tx: 0, ty: 0, boost: false, scan: true }, false);
-    if (tethys.charted) break;
-    if (ship.scanning && ship.scanning.progress >= 0.68) break;
-    if (!ship.scanning) break; // drifted out of range
+    if (cinder.charted) break;
+    if (ship.scanning && ship.scanning.progress >= 0.50) break;
+    // A knock out of range pauses the scan now (v10) instead of
+    // clearing it, so a null scan here means it was released or the
+    // ship docked — not a drift-out. The staged ship arrives slowly
+    // and holds still, so the pause never fires mid-shot.
+    if (!ship.scanning) break;
+  }
+  if (ship.scanning && !cinder.charted) {
+    // Knock out of range of the ACTUAL scan target, by the minimum
+    // that clears its range (planet: surface distance past 250;
+    // anomaly: centre distance past 170). If another body is nearer
+    // after the knock the scan restarts on it instead of pausing —
+    // the frozen frame would show an active scan, and the eyeball
+    // check catches it.
+    const target = ship.scanning.target;
+    const td = Math.hypot(ship.x - target.x, ship.y - target.y);
+    const clear = target.r ? 270 - (td - target.r) : 190 - td;
+    const move = Math.max(0, clear);
+    ship.x += ((ship.x - target.x) / td) * move;
+    ship.y += ((ship.y - target.y) / td) * move;
+    ship.vx = 0;
+    ship.vy = 0;
+    for (let i = 0; i < 30; i += 1) {
+      world.step(SAMPLE, { tx: 0, ty: 0, boost: false, scan: true }, false);
+      if (ship.scanning && ship.scanning.paused) break;
+    }
   }
   return { screen: SCREEN_PLAY, best: 0 };
 }
