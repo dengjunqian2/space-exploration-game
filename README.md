@@ -5,7 +5,7 @@
 # Starfall Frontier
 
 A complete, original space exploration game. You pilot a survey ship
-across the Vela Reach — nine planets, three stations, twelve anomaly
+across the Vela Reach — eleven planets, four stations, sixteen anomaly
 sites, asteroid belts and solar flares — chart every world, find the
 Starfall Relic, and file the Grand Survey at Meridian Gate.
 
@@ -21,24 +21,29 @@ See [the bounty page](https://make.fun/bounty/best-space-exploration-game-202612
   upgrades and turn in contracts.
 - **Scoop:** fly slowly through Zephyr's upper clouds to scoop
   helium-3 for free.
-- **Win:** chart all 9 planets, find the Starfall Relic, then dock at
+- **Win:** chart all 11 planets, find the Starfall Relic, then dock at
   Meridian Gate to file the survey.
 
 ## What is in the system
 
-- 9 planets, each with its own look, lore and survey yields: Auralis
-  (home), Cinder (titanium), Thalassa (ocean), Kestrel (desert),
-  Boreas (ice), Zephyr (gas giant, helium-3), Verdant (jungle),
-  Obsidian (relics) and Halo (ringed world).
-- 3 stations: Meridian Gate (home), Cinder Dock, Zephyr Rig.
-- 12 anomaly sites, including the derelict "SS Wayfarer", the Monolith
-  of Kess, Comet Asha and the Starfall Relic itself.
-- 8 contracts that pay for charting, deliveries and the relic find.
-- 6 ship upgrades in 3 levels each: Ion Engine, Deep Scanner, Cargo
-  Hold, Deflector Shield, Fuel Tank and Scoop Array.
-- 5 resources to survey, carry and sell: Titanium, Helium-3, Water
-  Ice, Xenobio and Relics.
-- Hazards: 118 asteroids in three belts, and solar flares that burn
+- 11 planets, each with its own look, lore and survey yields: Auralis
+  (home), Cinder (titanium), Thalassa (ocean), Pyre (molten,
+  platinum), Kestrel (desert), Boreas (ice), Tethys (ocean, coral),
+  Zephyr (gas giant, helium-3), Verdant (jungle), Obsidian (relics)
+  and Halo (ringed world).
+- 4 stations: Meridian Gate (home), Cinder Dock, Zephyr Rig and
+  Tethys Anchorage.
+- 16 anomaly sites, including the derelict "SS Wayfarer", the Monolith
+  of Kess, Comet Asha, the Whispering Comet, the Garden of Glass, the
+  Drowned Choir and the Starfall Relic itself.
+- 12 contracts that pay for charting, deliveries, anomaly hunting and
+  the relic find.
+- 8 ship upgrades in 3 levels each: Ion Engine, Deep Scanner, Cargo
+  Hold, Deflector Shield, Fuel Tank, Scoop Array, Tractor Beam and
+  Afterburner.
+- 7 resources to survey, carry and sell: Titanium, Helium-3, Water
+  Ice, Xenobio, Platinum, Star Coral and Relics.
+- Hazards: 150 asteroids in three belts, and solar flares that burn
   any ship too close to Vela Prime.
 - An exploration log that records every discovery with its lore, a
   live minimap of the whole system, and a mission clock.
