@@ -1,0 +1,167 @@
+// Starfall Frontier soak (written for this build). Plays the real game
+// for 60 seconds with a keyboard autopilot: steer toward the nearest
+// uncharted planet, hold SPACE to scan when in range, dock and refuel
+// when fuel runs low. Passes with no errors and at least one planet
+// charted. A 180-second run should finish the whole survey: chart all
+// nine planets and find the relic.
+const { chromium } = require('/home/hatch/workspace/pwtest2/node_modules/playwright-core');
+
+const SECONDS = Number(process.argv[2] || 60);
+const BASE = 'http://localhost:8080/index.html';
+const errors = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  const browser = await chromium.launch({
+    executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1148/chrome-linux/chrome',
+    args: ['--no-sandbox'],
+  });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  await page.goto(BASE + '?seed=7', { waitUntil: 'load' });
+  await sleep(500);
+  await page.keyboard.press('Enter');
+  await sleep(300);
+
+  const held = new Set();
+  async function setKeys(want) {
+    for (const key of [...held]) {
+      if (!want.has(key)) {
+        await page.keyboard.up(key);
+        held.delete(key);
+      }
+    }
+    for (const key of want) {
+      if (!held.has(key)) {
+        await page.keyboard.down(key);
+        held.add(key);
+      }
+    }
+  }
+
+  const start = Date.now();
+  let lastReport = 0;
+  while (Date.now() - start < SECONDS * 1000) {
+    const snap = await page.evaluate(() => {
+      const ship = window.__game.ship;
+      const state = window.__game.state;
+      const planets = window.__game.world.planets.map((p) => ({ id: p.id, x: p.x, y: p.y, r: p.r, charted: p.charted }));
+      const stations = window.__game.world.stations.map((s) => ({ id: s.id, x: s.x, y: s.y }));
+      return { state, ship: { x: ship.x, y: ship.y, vx: ship.vx, vy: ship.vy, fuel: ship.fuel, hull: ship.hull }, planets, stations, charted: window.__game.charted };
+    });
+    if (snap.state === 'over') break;
+    if (snap.state === 'victory') break;
+    if (snap.state === 'docked') {
+      // Refuel, repair, sell, then undock.
+      await setKeys(new Set());
+      await page.mouse.click(640 - 300 + 145, 300 + 20);
+      await sleep(150);
+      await page.mouse.click(640 + 10 + 145, 300 + 20);
+      await sleep(150);
+      await page.mouse.click(640 - 300 + 145, 354 + 20);
+      await sleep(150);
+      await page.keyboard.press('KeyE');
+      await sleep(300);
+      continue;
+    }
+    if (snap.state !== 'play') {
+      await sleep(200);
+      continue;
+    }
+    // Low fuel or a battered hull: head for the nearest station and dock.
+    if (snap.ship.fuel < 25 || snap.ship.hull < 45) {
+      const station = snap.stations.reduce((best, s) => {
+        const d = Math.hypot(s.x - snap.ship.x, s.y - snap.ship.y);
+        return !best || d < best.d ? { ...s, d } : best;
+      }, null);
+      const d = Math.hypot(station.x - snap.ship.x, station.y - snap.ship.y);
+      if (d < 160) {
+        await setKeys(new Set());
+        await page.keyboard.press('KeyE');
+        await sleep(300);
+        continue;
+      }
+      const want = steerKeys(snap.ship, station.x, station.y);
+      await setKeys(want);
+      await sleep(250);
+      continue;
+    }
+    const target = snap.planets.find((p) => !p.charted);
+    if (!target) {
+      // All charted: head for the relic anomaly.
+      const relic = await page.evaluate(() => {
+        const a = window.__game.debug.anomaly('relic');
+        return { x: a.x, y: a.y, found: a.found };
+      });
+      if (relic.found) break;
+      const d = Math.hypot(relic.x - snap.ship.x, relic.y - snap.ship.y);
+      if (d < 120) {
+        await setKeys(new Set(['Space']));
+      } else {
+        await setKeys(steerKeys(snap.ship, relic.x, relic.y));
+      }
+      await sleep(250);
+      continue;
+    }
+    const d = Math.hypot(target.x - snap.ship.x, target.y - snap.ship.y) - target.r;
+    if (d < 130) {
+      await setKeys(new Set(['Space']));
+    } else {
+      // Aim at a stand-off point just outside the planet.
+      const dx = target.x - snap.ship.x;
+      const dy = target.y - snap.ship.y;
+      const dist = Math.hypot(dx, dy);
+      const sx = target.x - (dx / dist) * (target.r + 140);
+      const sy = target.y - (dy / dist) * (target.r + 140);
+      await setKeys(steerKeys(snap.ship, sx, sy));
+    }
+    await sleep(250);
+    const elapsed = Math.floor((Date.now() - start) / 1000);
+    if (elapsed - lastReport >= 15) {
+      lastReport = elapsed;
+      console.log(`${elapsed}s: charted ${snap.charted}/9, fuel ${snap.ship.fuel.toFixed(0)}, hull ${snap.ship.hull.toFixed(0)}`);
+    }
+  }
+  await setKeys(new Set());
+  const final = await page.evaluate(() => ({
+    state: window.__game.state,
+    charted: window.__game.charted,
+    credits: Math.floor(window.__game.ship.credits),
+    log: window.__game.log.length,
+    time: Math.floor(window.__game.world.time),
+  }));
+  console.log(`SOAK ${SECONDS}s: state=${final.state}, charted=${final.charted}/9, credits=${final.credits}, log=${final.log}, mission time=${final.time}s, errors=${errors.length}`);
+  if (errors.length > 0) console.log('ERRORS:', errors.join(' | ').slice(0, 500));
+  const ok = errors.length === 0 && final.charted >= 1 && final.state !== 'over';
+  console.log(ok ? 'SOAK PASS' : 'SOAK FAIL');
+  if (!ok) process.exitCode = 1;
+  await browser.close();
+}
+
+function steerKeys(ship, tx, ty) {
+  const dx = tx - ship.x;
+  const dy = ty - ship.y;
+  const d = Math.hypot(dx, dy);
+  const speed = Math.hypot(ship.vx, ship.vy);
+  const want = new Set();
+  // Brake if flying fast past the target.
+  const dot = (ship.vx * dx + ship.vy * dy) / (speed * d || 1);
+  if (speed > 200 && dot < 0.3) {
+    if (ship.vx > 40) want.add('ArrowLeft');
+    if (ship.vx < -40) want.add('ArrowRight');
+    if (ship.vy > 40) want.add('ArrowUp');
+    if (ship.vy < -40) want.add('ArrowDown');
+    return want;
+  }
+  if (dx > 30) want.add('ArrowRight');
+  else if (dx < -30) want.add('ArrowLeft');
+  if (dy > 30) want.add('ArrowDown');
+  else if (dy < -30) want.add('ArrowUp');
+  return want;
+}
+
+main().catch((e) => {
+  console.error('SOAK CRASH:', e);
+  process.exit(1);
+});

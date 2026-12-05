@@ -1,0 +1,226 @@
+// Starfall Frontier play-test (written for this build). Drives the real
+// game in headless Chromium and checks the loop end to end: title,
+// launch, thrust, autopilot, scanning a planet and an anomaly, docking
+// and station actions, gas scooping, asteroid damage, solar flares,
+// pause, overlays, the victory path and instant restart. No console or
+// page errors, no failed or external requests.
+const { chromium } = require('/home/hatch/workspace/pwtest2/node_modules/playwright-core');
+
+const BASE = 'http://localhost:8080/index.html';
+const results = [];
+const errors = [];
+const failedRequests = [];
+const externalRequests = [];
+
+function check(name, ok, detail = '') {
+  results.push({ name, ok: !!ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(page, fn, timeoutMs, label) {
+  const start = Date.now();
+  for (;;) {
+    if (await page.evaluate(fn)) return true;
+    if (Date.now() - start > timeoutMs) throw new Error(`timeout waiting for ${label}`);
+    await sleep(120);
+  }
+}
+
+async function main() {
+  const browser = await chromium.launch({
+    executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1148/chrome-linux/chrome',
+    args: ['--no-sandbox'],
+  });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('requestfailed', (r) => failedRequests.push(r.url()));
+  page.on('request', (r) => {
+    const u = r.url();
+    if (!u.startsWith('http://localhost:8080') && !u.startsWith('data:')) externalRequests.push(u);
+  });
+
+  await page.goto(BASE + '?seed=7', { waitUntil: 'load' });
+  await sleep(600);
+  const g = (fn, arg) => page.evaluate(fn, arg);
+
+  // 1. Title shows on load.
+  check('title shows on load', (await g(() => window.__game.state)) === 'title');
+
+  // 2. ENTER launches the game.
+  await page.keyboard.press('Enter');
+  await sleep(300);
+  check('ENTER launches play', (await g(() => window.__game.state)) === 'play');
+
+  // 3. Thrust moves the ship and builds speed.
+  const x0 = await g(() => window.__game.ship.x);
+  await page.keyboard.down('ArrowRight');
+  await sleep(1200);
+  const speed = await g(() => Math.hypot(window.__game.ship.vx, window.__game.ship.vy));
+  const x1 = await g(() => window.__game.ship.x);
+  check('thrust moves the ship', speed > 100 && x1 - x0 > 100, `speed ${speed.toFixed(0)}, moved ${(x1 - x0).toFixed(0)}`);
+  await page.keyboard.up('ArrowRight');
+
+  // 4. Boost burns fuel and raises the speed cap.
+  const fuel0 = await g(() => window.__game.ship.fuel);
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('Shift');
+  let maxSpeed = 0;
+  for (let i = 0; i < 10; i += 1) {
+    await sleep(120);
+    maxSpeed = Math.max(maxSpeed, await g(() => Math.hypot(window.__game.ship.vx, window.__game.ship.vy)));
+  }
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('ArrowRight');
+  const fuel1 = await g(() => window.__game.ship.fuel);
+  check('boost burns fuel and speeds up', maxSpeed > 340 && fuel1 < fuel0, `max ${maxSpeed.toFixed(0)}, fuel ${fuel0.toFixed(1)} -> ${fuel1.toFixed(1)}`);
+
+  // 5. Clicking the map sets an autopilot destination.
+  await page.mouse.click(900, 300);
+  await sleep(200);
+  const nav = await g(() => window.__game.world.navTarget);
+  check('click sets autopilot', nav !== null, nav ? nav.label : 'none');
+  // Cancel it with manual thrust.
+  await page.keyboard.down('ArrowUp');
+  await sleep(200);
+  await page.keyboard.up('ArrowUp');
+  const nav2 = await g(() => window.__game.world.navTarget);
+  check('manual thrust cancels autopilot', nav2 === null);
+
+  // 6. Scanning a planet charts it, pays credits and cargo, logs it.
+  const auralis = await g(() => { const p = window.__game.debug.planet('auralis'); return { x: p.x, y: p.y, r: p.r }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: auralis.x, y: auralis.y });
+  const credits0 = await g(() => window.__game.ship.credits);
+  const log0 = await g(() => window.__game.log.length);
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.charted >= 1, 8000, 'planet charted');
+  await page.keyboard.up('Space');
+  const credits1 = await g(() => window.__game.ship.credits);
+  const log1 = await g(() => window.__game.log.length);
+  const cargo = await g(() => window.__game.ship.cargo);
+  check('scan charts the planet', (await g(() => window.__game.charted)) === 1, `charted ${await g(() => window.__game.charted)}`);
+  check('scan pays credits and cargo', credits1 > credits0 && (cargo.ice > 0 || cargo.xeno > 0), `credits ${credits0} -> ${credits1}, ice ${cargo.ice}`);
+  check('scan writes the log', log1 > log0, `log ${log0} -> ${log1}`);
+  check('contract First Light completes', await g(() => window.__game.world.contracts.find((c) => c.id === 'first-light').done), '');
+
+  // 7. Scanning an anomaly finds it.
+  const anomaly = await g(() => { const a = window.__game.debug.anomaly('monolith'); return { x: a.x, y: a.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 60), anomaly);
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.world.anomalies.find((a) => a.id === 'monolith').found, 8000, 'anomaly found');
+  await page.keyboard.up('Space');
+  check('scan finds the anomaly', true);
+
+  // 8. Gas scooping near Zephyr adds helium-3.
+  const zephyr = await g(() => { const p = window.__game.debug.planet('zephyr'); return { x: p.x, y: p.y, r: p.r }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 200), { x: zephyr.x, y: zephyr.y });
+  const he0 = await g(() => window.__game.ship.cargo.helium);
+  await sleep(2500);
+  const he1 = await g(() => window.__game.ship.cargo.helium);
+  check('scooping adds helium-3', he1 > he0, `helium ${he0.toFixed(1)} -> ${he1.toFixed(1)}`);
+
+  // 9. An asteroid strike dents the hull. Re-plant the ship on the
+  // rock until a hit lands: the rock drifts, and one pass may miss.
+  const hull0 = await g(() => window.__game.ship.hull);
+  let hull1 = hull0;
+  for (let i = 0; i < 12 && hull1 >= hull0; i += 1) {
+    await g(() => {
+      const r = window.__game.world.asteroids[0];
+      window.__game.ship.invuln = 0;
+      window.__game.debug.teleport(r.x, r.y);
+    });
+    await sleep(400);
+    hull1 = await g(() => window.__game.ship.hull);
+  }
+  check('asteroid strike dents the hull', hull1 < hull0, `hull ${hull0} -> ${hull1}`);
+
+  // 10. Solar flare warning fires on schedule.
+  await g(() => { window.__game.world.flare.nextAt = window.__game.world.time + 0.2; });
+  await waitFor(page, () => window.__game.flarePhase() === 'warn', 8000, 'flare warning');
+  check('solar flare warning fires', true);
+  await waitFor(page, () => window.__game.flarePhase() === 'active', 12000, 'flare active');
+  check('solar flare goes active', true);
+
+  // 11. Docking at a station opens the station screen; refuel works.
+  const station = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), station);
+  await page.keyboard.press('KeyE');
+  await sleep(400);
+  check('E docks at the station', (await g(() => window.__game.state)) === 'docked', `state=${await g(() => window.__game.state)}`);
+  const fuelBefore = await g(() => window.__game.ship.fuel);
+  // Click the Refuel button (first button, top-left of the dock panel).
+  await page.mouse.click(640 - 300 + 145, 300 + 20);
+  await sleep(300);
+  const fuelAfter = await g(() => window.__game.ship.fuel);
+  check('refuel fills the tank', fuelAfter > fuelBefore, `fuel ${fuelBefore.toFixed(1)} -> ${fuelAfter.toFixed(1)}`);
+  // Undock with E.
+  await page.keyboard.press('KeyE');
+  await sleep(300);
+  check('E undocks', (await g(() => window.__game.state)) === 'play', `state=${await g(() => window.__game.state)}`);
+
+  // 12. Overlays: contracts, log, help open and close.
+  await page.keyboard.press('KeyC');
+  await sleep(200);
+  check('C opens contracts', (await g(() => window.__game.state)) === 'contracts');
+  await page.keyboard.press('KeyC');
+  await sleep(200);
+  check('C closes contracts', (await g(() => window.__game.state)) === 'play');
+  await page.keyboard.press('KeyL');
+  await sleep(200);
+  check('L opens the log', (await g(() => window.__game.state)) === 'log');
+  await page.keyboard.press('Escape');
+  await sleep(200);
+  check('ESC closes the log', (await g(() => window.__game.state)) === 'play');
+  await page.keyboard.press('KeyH');
+  await sleep(200);
+  check('H opens help', (await g(() => window.__game.state)) === 'help');
+  await page.keyboard.press('KeyH');
+  await sleep(200);
+  check('H closes help', (await g(() => window.__game.state)) === 'play');
+
+  // 13. P pauses and resumes.
+  await page.keyboard.press('KeyP');
+  await sleep(200);
+  check('P pauses', (await g(() => window.__game.state)) === 'paused');
+  await page.keyboard.press('KeyP');
+  await sleep(200);
+  check('P resumes', (await g(() => window.__game.state)) === 'play');
+
+  // 14. The victory path: chart everything, find the relic, dock at home.
+  await g(() => window.__game.debug.chartAll());
+  const relic = await g(() => { const a = window.__game.debug.anomaly('relic'); return { x: a.x, y: a.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 60), relic);
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.world.anomalies.find((a) => a.id === 'relic').found, 8000, 'relic found');
+  await page.keyboard.up('Space');
+  check('relic found, survey ready', (await g(() => window.__game.world.won)) === true);
+  const home = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), home);
+  await page.keyboard.press('KeyE');
+  await waitFor(page, () => window.__game.state === 'victory', 5000, 'victory screen');
+  check('docking at home files the victory', true);
+  const stats = await g(() => window.__game.world.stats);
+  check('victory stats recorded', stats.scans >= 9 && stats.discoveries >= 10, `scans ${stats.scans}, discoveries ${stats.discoveries}`);
+
+  // 15. R restarts instantly with a clean state.
+  await page.keyboard.press('KeyR');
+  await sleep(400);
+  check('R restarts with a clean state', (await g(() => window.__game.state)) === 'play' && (await g(() => window.__game.charted)) === 0, `state=${await g(() => window.__game.state)}, charted=${await g(() => window.__game.charted)}`);
+
+  // 16. No errors, no failed or external requests.
+  check('no console/page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
+  check('no failed requests', failedRequests.length === 0, failedRequests.join(', '));
+  check('no external requests', externalRequests.length === 0, externalRequests.join(', '));
+
+  await browser.close();
+  const failed = results.filter((r) => !r.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} passed`);
+  if (failed.length > 0) process.exitCode = 1;
+}
+
+main().catch((e) => {
+  console.error('PLAY-TEST CRASH:', e);
+  process.exit(1);
+});
