@@ -17,6 +17,9 @@ See [the bounty page](https://make.fun/bounty/best-space-exploration-game-202612
   Click anywhere on the map to set an autopilot destination.
 - **Scan:** fly within range of a planet or anomaly and hold SPACE
   until the scan ring closes. A charted planet pays credits and cargo.
+  If a rock knocks you out of range mid-scan, the scan pauses and
+  resumes when you drift back in range — keep holding SPACE. Letting
+  go of SPACE clears the scan.
 - **Dock:** press E near a station to refuel, repair, sell cargo, buy
   upgrades and turn in contracts.
 - **Hard mode:** press H on the title screen — solar flares come
