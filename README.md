@@ -19,6 +19,9 @@ See [the bounty page](https://make.fun/bounty/best-space-exploration-game-202612
   until the scan ring closes. A charted planet pays credits and cargo.
 - **Dock:** press E near a station to refuel, repair, sell cargo, buy
   upgrades and turn in contracts.
+- **Hard mode:** press H on the title screen — solar flares come
+  sooner and hit harder, and thrust drinks fuel faster. Press H again
+  for standard mode.
 - **Scoop:** fly slowly through Zephyr's upper clouds to scoop
   helium-3 for free.
 - **Win:** chart all 13 planets, find the Starfall Relic, then dock at
@@ -35,7 +38,9 @@ See [the bounty page](https://make.fun/bounty/best-space-exploration-game-202612
 - 4 stations: Meridian Gate (home), Cinder Dock, Zephyr Rig and
   Tethys Anchorage. Three stations discount one upgrade each by 20%:
   Cinder Dock cuts the ION ENGINE, Zephyr Rig cuts the SCOOP ARRAY,
-  Tethys Anchorage cuts the TRACTOR BEAM.
+  Tethys Anchorage cuts the TRACTOR BEAM. The same three stations pay
+  1.5× for one cargo each: Cinder Dock buys titanium, Zephyr Rig buys
+  helium-3, Tethys Anchorage buys star coral.
 - 16 anomaly sites, including the derelict "SS Wayfarer", the Monolith
   of Kess, Comet Asha, the Whispering Comet, the Garden of Glass, the
   Drowned Choir and the Starfall Relic itself.

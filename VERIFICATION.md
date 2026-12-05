@@ -1,121 +1,139 @@
-# Starfall Frontier — v4 verification
+# Starfall Frontier — v5 verification
 
-Built by iterating on v3 in
-`~/workspace/more-bounties/space-exploration-game-20261204-v4/`.
+Built by iterating on v4 in
+`~/workspace/more-bounties/space-exploration-game-20261204-v5/`.
 Build + verify only: no bundle, push, upload or submit, no git commands
 in the work dir.
 
 ## What changed
 
-### Label fixes (all pre-existing v3 defects, all visible in screenshots)
-- **(a) Scan readout.** `SCANNING 62%` sat at target radius +30, on top
-  of the target's name label (label at r+16). It now sits at r+44, with
-  a 7 px clear gap between the two rects, and falls back below the
-  target if the spot above is behind a panel. Play-test 6a catches the
-  readout mid-scan and asserts its rect does not touch the label rect
-  (label y 200.2, scan y 172.2 on the run).
-- **(b) Victory title.** World labels now hide behind a per-screen
-  title band (`titleRect`, set in `draw()` before `drawWorld`): title
-  140/108/1000×116, victory 200/86/880×100, game-over 200/116/880×104,
-  paused 340/326/600×104. "✓ Auralis" no longer peeks behind
-  "GRAND SURVEY FILED". Play-test 14b parks the ship so Auralis's
-  label falls squarely in the title band and asserts the band stays
-  clear.
-- **(c) HUD edge.** `labelHidden` now uses a HUD rect expanded by a
-  12 px clearance band (12/12/740×76 instead of 12/12/740×64): Vela
-  Prime's label used to sit 1 px below the old rect. Play-test 2c
-  teleports the ship to (3200, 2680), where the label centre is at
-  y=88, and asserts "Vela Prime" is not drawn.
-- **(d) Victory stats panel (found while visually checking the victory
-  shot).** "▣ Meridian Gate" ghosted through the 0.88-alpha stats
-  panel, despite the panel's own comment saying it stops labels
-  bleeding through. Labels now hide behind the panel rect
-  (360/200/560×400) on the victory screen. Play-test 14a asserts no
-  label overlaps the panel (discriminating: the ship is docked at
-  home, so Meridian's label sits behind it).
-- The sun label, the autopilot nav-target label and every world label
-  now go through `labelHidden`, and the renderer exposes
-  `debugLabels()` (last frame's drawn labels + scan readout) for the
-  play-test; `main.js` passes it through as `window.__game.debugLabels()`.
-
-### Autopilot margin (soak driver only, game untouched)
-- Target selection is now nearest-neighbour instead of first-uncharted
-  in list order: the list order zig-zags across the system, so the v3
-  driver flew back and forth across the whole map. All planets drift
-  at the same rate, so relative angles never change — the nearest one
-  now stays nearest until charted. The mission clock is unchanged.
+### Label fixes (the v4 exposures, both visible defects)
+- **(a) Panel hiding for docked / contracts / log / help / game-over.**
+  `panelRect` in `draw()` is now set per screen, matching the panel
+  each screen draws: docked (320, 120, 640, 600), contracts
+  (320, 130, 640, 480), log (280, 90, 720, 620), help
+  (320, 110, 640, 520), game-over stats (360, 230, 560, 400) next to
+  the victory stats panel (360, 200, 560, 400). In v4 only the victory
+  panel and the title bands got the treatment; a world label could
+  ghost through any of these panels. Play-test 16a–16e park the ship
+  so a label sits inside each panel rect and assert the panel stays
+  clear (Meridian Gate's label at screen (640, 354) for the first
+  four, Auralis's at (640, 520) for game-over).
+- **(b) Off-screen clipping.** `labelHidden` now hides a label that
+  is half or more off the screen on either axis: it is unreadable
+  clutter, not information. "Monolith of Kess" sat half off the left
+  edge of the victory shot in v4; it no longer draws there. The
+  victory shot's md5 changes on this alone. Play-test 16g checks the
+  same label hidden at the edge and drawn fully on-screen.
+- The v4 fixes are intact and re-verified by the carried-over checks:
+  SCANNING% at r+44 (6a), title-band hiding (14b), the 12 px HUD
+  clearance band (2c), victory-panel hiding (14a).
 
 ### New content
-- **Nocturne, 13th planet** (orbit 2200, angle 2.0, r 50; night world,
-  relics + helium; yields relic 2, helium 8). Orbit 2200 is the
-  farthest the world allows: the ship clamps to y ∈ [80, 4320] and
-  the star sits at (3200, 2200), so a 2350 orbit would drift to
-  y −150, out of the world. A 2350 orbit was considered and rejected
-  on this ground.
-- **Anomaly Master contract** (type anomalies, count 16, reward 800):
-  "Find all 16 anomalies." Sits above Deep Survey (12 finds).
-- **System Master** now count 13, reward 1100 ("Chart all 13 planets").
-- All counts updated everywhere they appear (HUD, title screen —
-  name rows now 7 + 6, docked screen, contracts overlay rows now
-  26 px spacing for 14 rows, help, victory stats, README, aria-label,
-  log/announce text, play-test, soak). A full 12/13 sweep found no
-  stale count left.
+- **Station-specific cargo buy prices.** Cinder Dock buys titanium
+  at 1.5x, Zephyr Rig buys helium-3 at 1.5x, Tethys Anchorage buys
+  star coral at 1.5x; Meridian Gate pays the list price for
+  everything. One shared function, `cargoSellValue()` in data.js,
+  prices the cargo: `sellAll()` and the docked screen's sell button
+  both use it, so the price shown is always the price paid (rounded
+  per resource, so 1.5x on an odd count never leaves a fractional
+  credit). The docked screen shows the perks on one line —
+  "Station perks: ION ENGINE −20% here · pays ×1.5 for Titanium" —
+  so the button rows below never move (the soak driver clicks them by
+  position). The help screen's Cargo rows document the premiums, and
+  the README lists them. Balance: a full hold of titanium is 540 cr
+  at Cinder Dock against 360 cr at list; the win condition never
+  depends on where you sell. Play-test 16f: sell gains 180 / 150 /
+  135 / 210 at the four stations.
+- **Hard-mode toggle.** H on the title screen flips between standard
+  and hard mode (the mode line is drawn under the controls, and the
+  choice survives into the run). Hard mode: flares first at 30 s
+  (not 45), repeat every 40 s (not 50), burn at 8 dps (not 5) out to
+  1100 units (not 950); thrust fuel 2.0/s (not 1.4), boost 18/s
+  (not 14). Warn time and flare duration are shared. Same worlds,
+  same win condition, same counts. Play-test 16h: H toggles on/off/on
+  on the title, a hard run starts its first flare at 30 s, a standard
+  run at 45 s, and a 1 s thrust burn is 2.07 fuel hard against 1.42
+  standard.
 
-### Not added
-- Station-specific cargo buy prices and the hard-mode toggle were
-  considered and left for v5 (see below): the planet + contract tier
-  already fills the content budget, and neither was needed to pass
-  any gate.
+### Soak driver
+- **Fuel-aware proactive docking.** Before each leg the driver checks
+  the tank covers the leg AND the trip to a station from the far end,
+  at ~220 u/s burning ~2.2 fuel/s, plus a 15-fuel reserve — and docks
+  first if it does not. The v4 rule (dock at fuel < 25 or hull < 45)
+  stays as a backstop. The margin spread tightened to 53–57 s across
+  three runs (v4: 30 s and 58 s).
+
+### Screenshot staging (shots.js only, game untouched)
+- Cover stand-off 420 (was 380): at 300 Thalassa's label was cut to
+  "alassa" at the left edge; at 420 it stays whole.
+- Survey freezes at 68% (was 62%): the ring is further round.
+- Danger catches the flare mid-burn (was the warning): the active
+  banner reads and the red edge glow draws.
+- These re-framings are why the cover/survey/danger frames differ
+  from v4's: no v5 game change touches those scenes — only the
+  victory frame changed from the clip fix itself.
 
 ## Content counts (verified against data.js / config.js)
 - 13 planets, 4 stations, 16 anomalies, 14 contracts, 8 ship upgrades,
   7 resources, 150 asteroids in 3 belts (44/50/56), belt 1 radius 900,
   inner edge 840 (v2 fix intact), 30-minute mission clock.
+- Station buy premiums: 3 (titanium / helium-3 / star coral at 1.5x).
+  Hard mode: 1 toggle.
 - Win condition unchanged: chart all planets, find the Starfall Relic,
   dock at Meridian Gate. Controls unchanged (WASD/arrows, SHIFT boost,
   click autopilot, E dock, C/L/H overlays, P pause, R restart).
-  HUD fix intact (Planets x=26, Contracts x=170, Time x=330; measured
-  slot ends asserted: planets ends 96, contracts 170–252, time at 330).
+  HUD fix intact (Planets x=26, Contracts x=170, Time x=330).
 
 ## Gates (all on final code)
 
-### Play-test — 61/61 ALL PASS, twice
-- Run 1: 61/61. Run 2: 61/61. (53 v3 checks + 8 new: 2c Vela Prime
-  label, 6a scan readout, 7d Nocturne ×2, 14a victory stats panel,
-  14b victory title, 15e Anomaly Master ×2.)
-- New-check details: Nocturne charts, relics 4, helium 8; System
-  Master completes at 13 planets; victory stats scans 13,
-  discoveries 15; Anomaly Master waits at 15 finds, completes at 16;
-  no console/page errors, no failed or external requests.
+### Play-test — 83/83 ALL PASS, twice
+- Run 2: 83/83. Run 3: 83/83 (both on final code). Run 1: 82/83 — a
+  test bug, not a game bug: the 16g clip check looked for
+  'Monolith of Kess' before the anomaly was found in that run, so its
+  label read '? anomaly'; the test now finds it first, then checks.
+- 61 v4 checks + 22 new: 16a docked panel, 16b contracts panel, 16c
+  log panel, 16d help panel, 16e game-over panel, 16f buy prices ×4,
+  16g clip ×2, 16h hard mode ×7, plus undock/close/restart
+  confirmations around them.
+- New-check details: sell gains 180 (Cinder) / 150 (Meridian) /
+  135 (Zephyr) / 210 (Anchorage); hard-mode thrust burn 1.42 ->
+  2.07 fuel in 1 s; flare nextAt 30 hard vs 45 standard; no
+  console/page errors, no failed or external requests.
 
-### Soak — 60 s and 180 s PASS
-- 60 s (final code): state=play, charted 7/13, credits 1,975, log 43,
-  mission time 59 s, errors 0. (Pre-panel-fix run: 7/13, 1,849 cr.)
-- 180 s (final code): state=play, charted **13/13**, credits 4,652,
-  log 60, mission time **150 s**, errors 0 — **30 s margin**.
-- 180 s (pre-panel-fix run, same driver): 13/13, 4,835 cr, mission
-  time 122 s — **58 s margin**. Both runs are well past v3's 13 s
-  margin; the spread (30–58 s) is routing/asteroid noise, see
-  Exposures. The mission clock was not changed.
+### Soak — 60 s and 180 s ×3 PASS
+- 60 s (final code): state=play, charted 8/13, credits 2,003, log 45,
+  mission time 59 s, errors 0. (v4: 7/13, 1,975 cr.)
+- 180 s run 1: state=play, charted **13/13**, credits 4,579, log 60,
+  mission time **123 s**, errors 0 — **57 s margin**.
+- 180 s run 2: state=play, charted **13/13**, credits 4,680, log 60,
+  mission time **127 s**, errors 0 — **53 s margin**.
+- 180 s run 3: state=play, charted **13/13**, credits 4,760, log 60,
+  mission time **125 s**, errors 0 — **55 s margin**.
+- Margins 53–57 s (v4: 30 s and 58 s). The spread tightened under
+  proactive docking; all three runs dock on the fuel estimate before
+  long legs. The mission clock was not changed.
 
-### Screenshots — exactly 4, all < 256 KiB, all md5s differ from v3's
-- 1-cover.jpg: 74,371 B, md5 a1eb1da0fc860c6b3e1ac189d8fd06ea
-  (v3: 40bf8024…)
-- 2-survey.jpg: 81,910 B, md5 79d3b67f476e667bb8527fc0530bdf37
-  (v3: b3110b79…)
-- 3-danger.jpg: 86,728 B, md5 7522372f9d4cb96a14da7f58470a224c
-  (v3: 53fe18f1…)
-- 4-victory.jpg: 80,015 B, md5 0e4118c44bb819eca9df4e09dbf37479
-  (v3: f419e23d…)
-- Visually checked: cover shows the map/ship/log/minimap with
-  "Planets 4/13, Contracts 2/14" and Tethys's label clear of the HUD;
-  survey shows "SCANNING 62%" in gold with a clean gap above
-  "Tethys / UNSCANNED"; danger shows the flare banner and Cinder's
-  label clear; victory shows "★ GRAND SURVEY FILED ★" with no label
-  behind the title and no ghost label through the stats panel
-  ("Planets charted 13/13, Anomalies found 12/16, Discoveries 25,
-  Contracts done 5/14, Credits earned 3,900 cr, Scans completed 13,
-  Mission time 17:20", log "System Master — +1100 credits").
+### Screenshots — exactly 4, all < 256 KiB, all md5s differ from v4's
+- 1-cover.jpg: 75,095 B, md5 fbd2005e10f560673126b27fabdfa83d
+  (v4: a1eb1da0…)
+- 2-survey.jpg: 81,875 B, md5 58cfc3dc1a5ba9d492fe0d5ba9465716
+  (v4: 79d3b67f…)
+- 3-danger.jpg: 76,634 B, md5 bfd795ff3797cd1298a91f134cd3c99c
+  (v4: 7522372f…)
+- 4-victory.jpg: 79,875 B, md5 f6d6d7c1eadb2d2d1dcb143adffe93c5
+  (v4: 0e4118c4…)
+- Visually checked: cover shows "✓ Thalassa" whole at the left edge
+  and Tethys clear, with the map, ship, log and minimap ("Planets
+  4/13, Contracts 2/14"); survey shows "SCANNING 68%" in gold with a
+  clean gap above "Tethys / UNSCANNED"; danger shows the active-flare
+  banner and red edge glow, Thalassa's label clear, the ship against
+  the densest rocks; victory shows "★ GRAND SURVEY FILED ★" with no
+  label behind the title, no ghost label through the stats panel and
+  no "Kess" at the left edge ("Planets charted 13/13, Anomalies
+  found 12/16, Discoveries 25, Contracts done 5/14, Credits earned
+  3,900 cr, Scans completed 13, Mission time 17:20", log
+  "System Master — +1100 credits").
 
 ### README — verified by enumeration against data.js
 - Lines 1–3: three badges (short-form reward, rank and reward with
@@ -124,43 +142,45 @@ in the work dir.
   `See [the bounty page](https://make.fun/bounty/best-space-exploration-game-20261204-1200).`
 - Counts match data: 13 planets (all 13 names listed), 4 stations,
   16 anomalies, 14 contracts, 8 upgrades, 7 resources, 3 belts,
-  150 asteroids.
+  150 asteroids. New: the station buy premiums and hard mode are
+  documented.
 
 ### Fresh-dir run — exit 0
 - Copied game/, screenshots/, vendor/, main.ts, README.md, LICENSE,
   shots.json, serve.ts to a clean dir; `mkdir -p out &&
   MAKEFUN_OUTPUT_DIR=out node main.ts` → exit 0, dossier.json
-  542,132 B (v3: 537,838 B).
+  536,739 B sha256 7ec2a6fe… (v4: 542,132 B).
 
 ## Exposures
-- **180 s soak margin varies run to run (30 s vs 58 s).** Both runs
-  dock twice (fuel < 25 triggers a detour to the nearest station);
-  the spread is routing/asteroid noise, not a regression — but the
-  margin is not yet tight enough to quote a single number. A third
-  run would characterise the distribution; fuel-aware proactive
-  docking (dock mid-route at the nearest station instead of waiting
-  for fuel < 25) is the biggest remaining margin lever.
-- **"Kess" label half off-screen** at the victory shot's left edge
-  (the Monolith of Kess anomaly sits near x=0 in the staged frame).
-  Pre-existing staging, not one of the three defects; labels are not
-  clipped or hidden when mostly off-screen.
-- **Docked / contracts / log / help panels do not hide world labels.**
-  Only the victory stats panel and the title bands got the treatment;
-  the same ghosting-through-a-panel issue can in principle occur on
-  those screens (none is in the screenshots).
-- **Belt 1 vs Thalassa/Pyre.** Belt 1 at radius 900 puts Thalassa
-  (880) inside the band and Pyre (960) at its edge (carried over
-  from v3, unchanged).
+- **Danger shot: rocks overlap Thalassa's face.** Belt 1 at radius
+  900 puts Thalassa (880) inside the band (carried over from v3);
+  the densest cluster sits at Thalassa's rim, so rocks and the parked
+  ship touch the planet's edge. Cosmetic staging only; the
+  belt/planet geometry is unchanged.
+- **Danger shot: the early-game controls hint touches the log
+  panel's top edge** ("H: help" runs along the panel border at
+  y=624). Pre-existing v4 layout, unchanged.
+- **The clip rule hides labels at ≥50% off-screen only.** A label
+  ~25% off-screen still draws truncated ("alassa" in the first v5
+  cover attempt); the cover was re-framed instead. A stricter rule
+  would hide mostly-visible labels in normal play.
+- **Hard mode is untested by the soak driver** (it plays standard
+  mode). Its numbers are covered by play-test 16h; a hard-mode soak
+  would be needed to quote a hard-mode margin.
+- **Belt 1 vs Thalassa/Pyre.** Belt 1 at 900 puts Thalassa (880)
+  inside the band and Pyre (960) at its edge (carried over from v3,
+  unchanged).
 
-## v5 candidate
-1. Station-specific cargo buy prices (clean content, no balance or
-   win-condition risk) and/or a hard-mode toggle (faster flares,
-   thinner fuel) if the judge rewards difficulty options.
-2. Hide world labels behind the docked / contracts / log / help
-   panels, and clip labels that are mostly off-screen (fixes the
-   "Kess" edge case).
-3. Fuel-aware proactive docking in the soak driver, plus a third
-   180 s soak to characterise the margin distribution.
-4. A 14th planet is NOT possible past Nocturne: orbit 2200 is the
-   in-world maximum (see above). Any further planet must sit inside
-   the existing orbit range (e.g. a moon or a second belt world).
+## v6 candidate
+1. Hard-mode soak: run the 180 s soak in hard mode to characterise
+   its margin; if it never finishes, tune the hard numbers (flare
+   dps 8 → 7, or thrust fuel 2.0 → 1.8).
+2. Hide the rotating station ring glyph behind the hint banner and
+   the log panel edges (same class as the label fixes, seen in the
+   danger shot where the station crosshair sits behind the banner).
+3. Move the early-game controls hint (time < 12) above the log panel
+   or hide it while the log is tall.
+4. A 14th world is NOT possible past Nocturne: orbit 2200 is the
+   in-world maximum (see v4). Any further world must sit inside the
+   existing range — e.g. a moon of Zephyr — and must not break the
+   belt geometry.
