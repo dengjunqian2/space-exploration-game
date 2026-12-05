@@ -142,10 +142,20 @@ function danger(world) {
     if (world.state.flare.phase === 'active') break;
   }
   // Frame the danger: park the ship beside the densest rock cluster,
-  // drifting, so the frame shows the belt that did the damage.
+  // drifting, so the frame shows the belt that did the damage. The
+  // cluster must sit clear of Thalassa: in v6 the densest cluster was
+  // on Thalassa's rim and two rocks overlapped its face (the belt
+  // band is 840–960 and Thalassa orbits at 880, so a rock sits on the
+  // disc wherever the planet shows). Rocks within 950 of Thalassa are
+  // skipped, so the ship parks at least ~870 from the planet — past
+  // the 835 that would put any part of its disc in the 1280x800
+  // frame — and Thalassa is simply not in the shot. The belt geometry
+  // is unchanged; only the parking spot moved.
   let bestRock = null;
   let bestCount = -1;
+  const thalassa = world.state.planets.find((p) => p.id === 'thalassa');
   for (const rock of world.state.asteroids) {
+    if (thalassa && Math.hypot(rock.x - thalassa.x, rock.y - thalassa.y) < 950) continue;
     let count = 0;
     for (const other of world.state.asteroids) {
       if (Math.hypot(other.x - rock.x, other.y - rock.y) < 220) count += 1;
@@ -181,9 +191,9 @@ function victory(world) {
       extra += 1;
     }
   }
-  // 14 charted planets + the relic + 11 extra anomalies = 26 discoveries.
-  world.state.stats.discoveries = 26;
-  world.state.stats.scans = 14;
+  // 15 charted planets + the relic + 11 extra anomalies = 27 discoveries.
+  world.state.stats.discoveries = 27;
+  world.state.stats.scans = 15;
   world.state.stats.creditsEarned = 3900;
   ship.credits = 3900;
   ship.cargo.titanium = 12;

@@ -686,7 +686,7 @@ export function createRenderer(canvas) {
     text('Chart every planet of the Vela Reach, find the Starfall Relic,', VIEW.width / 2, 250, 16, COLORS.text, 'center');
     text('and file the survey at Meridian Gate — before your fuel runs out.', VIEW.width / 2, 274, 16, COLORS.text, 'center');
     panel(VIEW.width / 2 - 330, 310, 660, 190, 0.85);
-    text('THE VELA REACH — 14 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
+    text('THE VELA REACH — 15 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
     const names = state.planets.map((p) => p.name);
     text(names.slice(0, 7).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
     text(names.slice(7).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
@@ -823,7 +823,7 @@ export function createRenderer(canvas) {
     panel(VIEW.width / 2 - 320, 110, 640, 520, 0.94);
     text('HOW TO EXPLORE', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     const lines = [
-      ['Goal', 'Chart all 14 planets, find the Starfall Relic, dock at Meridian Gate.'],
+      ['Goal', 'Chart all 15 planets, find the Starfall Relic, dock at Meridian Gate.'],
       ['Fly', 'WASD or arrows thrust. SHIFT boosts (drinks fuel). Click the map to autopilot.'],
       ['Scan', 'Fly within range of a planet or anomaly and hold SPACE until the ring closes.'],
       ['Fuel', 'Thrust and boost burn fuel. Refuel at stations — or scoop helium-3 near Zephyr.'],

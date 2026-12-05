@@ -98,6 +98,11 @@ window.__game = {
   setHardMode(on) {
     world.setHardMode(on);
   },
+  // The camera the last frame used, for the play-test to assert
+  // screen-space framing (see VERIFICATION.md).
+  cameraFor() {
+    return renderer.cameraFor(world.state);
+  },
   // The HUD slots the last frame drew (measured ends of each slot).
   hudLayout() {
     return renderer.hudLayout();
@@ -238,7 +243,7 @@ function runGame() {
     accumulator = 0;
     screen = SCREEN_PLAY;
     audio.launch();
-    announce('Playing. Chart the fourteen worlds of the Vela Reach.');
+    announce('Playing. Chart the fifteen worlds of the Vela Reach.');
   }
 
   function handleActions() {

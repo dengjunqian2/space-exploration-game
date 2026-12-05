@@ -1,4 +1,4 @@
-// Starfall Frontier — all the content: the fourteen worlds of the Vela
+// Starfall Frontier — all the content: the fifteen worlds of the Vela
 // Reach, its four stations, sixteen anomaly sites, fourteen contracts and
 // the lore the exploration log quotes. Nothing here is copied from
 // another game: every name, place and line is written for this system.
@@ -114,6 +114,18 @@ export const PLANETS = [
     blurb: 'A captured ice moon in Zephyr’s shadow. Its caves hold helium and old wreckage.',
     lore: 'Wisp was a comet once, caught by Zephyr’s pull. Its ice caves are cold, dark, and full of helium.',
   },
+  {
+    // Nereid is a second moon: Tethys's pale ice moon, riding 130
+    // units off the ocean world — the same inward growth as Wisp,
+    // around a host instead of the star. Its ridges glitter with
+    // star coral. Unlike Wisp it sits far from Zephyr, so scanning it
+    // never scoops helium: the survey grants are exact.
+    id: 'nereid', name: 'Nereid', moonOf: 'tethys', moonOrbit: 130, moonAngle: 2.0, moonRate: 0.02, r: 28,
+    colors: ['#d8e8f8', '#a8c8e8', '#6a8fb0'],
+    yields: { coral: 4, ice: 6 },
+    blurb: 'A pale ice moon above Tethys. Its ridges glitter with star coral.',
+    lore: 'Nereid never sees the sun directly — Tethys shades it. Its coral grows in the dark, cold and slow, and glows when disturbed.',
+  },
 ];
 
 // Stations: where you dock, refuel, repair, sell cargo, buy upgrades
@@ -211,7 +223,7 @@ export const CONTRACTS = [
   { id: 'cartographer', name: 'Cartographer', type: 'chart', count: 3, reward: 200, desc: 'Chart any 3 planets.' },
   { id: 'journeyman', name: 'Journeyman', type: 'chart', count: 5, reward: 300, desc: 'Chart any 5 planets.' },
   { id: 'full-survey', name: 'Full Survey', type: 'chart', count: 6, reward: 400, desc: 'Chart any 6 planets.' },
-  { id: 'system-master', name: 'System Master', type: 'chart', count: 14, reward: 1100, desc: 'Chart all 14 planets.' },
+  { id: 'system-master', name: 'System Master', type: 'chart', count: 15, reward: 1100, desc: 'Chart all 15 planets.' },
   { id: 'anomaly-hunter', name: 'Anomaly Hunter', type: 'anomalies', count: 8, reward: 400, desc: 'Find any 8 anomalies.' },
   { id: 'deep-survey', name: 'Deep Survey', type: 'anomalies', count: 12, reward: 600, desc: 'Find any 12 anomalies.' },
   { id: 'anomaly-master', name: 'Anomaly Master', type: 'anomalies', count: 16, reward: 800, desc: 'Find all 16 anomalies.' },
