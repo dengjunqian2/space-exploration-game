@@ -5,7 +5,7 @@
 # Starfall Frontier
 
 A complete, original space exploration game. You pilot a survey ship
-across the Vela Reach — twelve planets, four stations, sixteen anomaly
+across the Vela Reach — thirteen planets, four stations, sixteen anomaly
 sites, asteroid belts and solar flares — chart every world, find the
 Starfall Relic, and file the Grand Survey at Meridian Gate.
 
@@ -21,16 +21,17 @@ See [the bounty page](https://make.fun/bounty/best-space-exploration-game-202612
   upgrades and turn in contracts.
 - **Scoop:** fly slowly through Zephyr's upper clouds to scoop
   helium-3 for free.
-- **Win:** chart all 12 planets, find the Starfall Relic, then dock at
+- **Win:** chart all 13 planets, find the Starfall Relic, then dock at
   Meridian Gate to file the survey.
 
 ## What is in the system
 
-- 12 planets, each with its own look, lore and survey yields: Auralis
+- 13 planets, each with its own look, lore and survey yields: Auralis
   (home), Cinder (titanium), Thalassa (ocean), Pyre (molten,
   platinum), Kestrel (desert), Boreas (ice), Tethys (ocean, coral),
   Zephyr (gas giant, helium-3), Verdant (jungle), Obsidian (relics),
-  Halo (ringed world) and Vesper (twilight world, relics).
+  Halo (ringed world), Vesper (twilight world, relics) and Nocturne
+  (night world, relics).
 - 4 stations: Meridian Gate (home), Cinder Dock, Zephyr Rig and
   Tethys Anchorage. Three stations discount one upgrade each by 20%:
   Cinder Dock cuts the ION ENGINE, Zephyr Rig cuts the SCOOP ARRAY,
@@ -38,7 +39,7 @@ See [the bounty page](https://make.fun/bounty/best-space-exploration-game-202612
 - 16 anomaly sites, including the derelict "SS Wayfarer", the Monolith
   of Kess, Comet Asha, the Whispering Comet, the Garden of Glass, the
   Drowned Choir and the Starfall Relic itself.
-- 13 contracts that pay for charting, deliveries, anomaly hunting and
+- 14 contracts that pay for charting, deliveries, anomaly hunting and
   the relic find.
 - 8 ship upgrades in 3 levels each: Ion Engine, Deep Scanner, Cargo
   Hold, Deflector Shield, Fuel Tank, Scoop Array, Tractor Beam and
