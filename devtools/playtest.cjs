@@ -61,6 +61,14 @@ async function main() {
   check('HUD clock has its own slot', hud && hud.timeX - hud.contractsEnd >= 20 && hud.planetsEnd < hud.contractsX, hud ? `planets ends ${hud.planetsEnd.toFixed(0)}, contracts ${hud.contractsX}–${hud.contractsEnd.toFixed(0)}, time at ${hud.timeX}` : 'no layout');
   check('HUD cargo ends before FUEL', hud && hud.cargoEnd <= hud.fuelX, hud ? `cargo ends ${hud.cargoEnd.toFixed(0)}, FUEL at ${hud.fuelX}` : 'no layout');
 
+  // 2c. The star's label hides at the HUD's bottom edge: at this
+  // stand-off its name sits 1 px below the old HUD rect (v3 drew it
+  // there); the 12 px clearance band hides it.
+  await g(() => window.__game.debug.teleport(3200, 2680));
+  await sleep(300);
+  const sunLabels = await g(() => window.__game.debugLabels().labels);
+  check('Vela Prime label hides at the HUD edge', !sunLabels.some((l) => l.text === 'Vela Prime'), `labels: ${sunLabels.map((l) => l.text).join(', ')}`);
+
   // 3. Thrust moves the ship and builds speed.
   const x0 = await g(() => window.__game.ship.x);
   await page.keyboard.down('ArrowRight');
@@ -102,6 +110,23 @@ async function main() {
   const credits0 = await g(() => window.__game.ship.credits);
   const log0 = await g(() => window.__game.log.length);
   await page.keyboard.down('Space');
+  // 6a. The scan readout clears the planet's name label: at r+30 it
+  // sat on top of the label on the survey shot (v3). Catch the readout
+  // mid-scan and assert its rect does not touch the label's rect.
+  const toRect = (l) => ({ x: l.x - l.w / 2, y: l.y - l.h / 2, w: l.w, h: l.h });
+  const overlap = (a, b) => {
+    const ra = toRect(a);
+    const rb = toRect(b);
+    return ra.x < rb.x + rb.w && ra.x + ra.w > rb.x && ra.y < rb.y + rb.h && ra.y + ra.h > rb.y;
+  };
+  let scanFrame = null;
+  for (let i = 0; i < 40 && !scanFrame; i += 1) {
+    const dbg = await g(() => window.__game.debugLabels());
+    if (dbg.scanText) scanFrame = dbg;
+    else await sleep(120);
+  }
+  const auralisLabel = scanFrame ? scanFrame.labels.find((l) => l.text === 'Auralis') : null;
+  check('scan readout clears the target label', !!scanFrame && !!auralisLabel && !overlap(auralisLabel, scanFrame.scanText), scanFrame && auralisLabel ? `label y ${auralisLabel.y}, scan y ${scanFrame.scanText.y}` : 'no scan frame');
   await waitFor(page, () => window.__game.charted >= 1, 8000, 'planet charted');
   await page.keyboard.up('Space');
   const credits1 = await g(() => window.__game.ship.credits);
@@ -139,6 +164,19 @@ async function main() {
   const relics = await g(() => window.__game.ship.cargo.relic);
   check('scan charts Vesper', (await g(() => window.__game.debug.planet('vesper').charted)) === true);
   check('Vesper survey yields relics', relics > 0, `relics ${relics}`);
+
+  // 7d. Scanning the new far world Nocturne charts it and yields relics
+  // and helium. It is the farthest orbit the world allows (2200): the
+  // ship clamps to y 4320, so a 2350 orbit would drift out of the world.
+  const nocturne = await g(() => { const p = window.__game.debug.planet('nocturne'); return { x: p.x, y: p.y, r: p.r }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), { x: nocturne.x, y: nocturne.y });
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.charted >= 4, 8000, 'nocturne charted');
+  await page.keyboard.up('Space');
+  const relics2 = await g(() => window.__game.ship.cargo.relic);
+  const heliumN = await g(() => window.__game.ship.cargo.helium);
+  check('scan charts Nocturne', (await g(() => window.__game.debug.planet('nocturne').charted)) === true);
+  check('Nocturne survey yields relics and helium', relics2 >= 4 && heliumN > 0, `relics ${relics2}, helium ${heliumN}`);
 
   // 8. Gas scooping near Zephyr adds helium-3.
   const zephyr = await g(() => { const p = window.__game.debug.planet('zephyr'); return { x: p.x, y: p.y, r: p.r }; });
@@ -233,14 +271,39 @@ async function main() {
   await waitFor(page, () => window.__game.world.anomalies.find((a) => a.id === 'relic').found, 8000, 'relic found');
   await page.keyboard.up('Space');
   check('relic found, survey ready', (await g(() => window.__game.world.won)) === true);
-  check('System Master completes at 12 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
+  check('System Master completes at 13 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
   const home = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
   await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), home);
   await page.keyboard.press('KeyE');
   await waitFor(page, () => window.__game.state === 'victory', 5000, 'victory screen');
   check('docking at home files the victory', true);
+  // 14a. No world label shows through the victory stats panel:
+  // "▣ Meridian Gate" ghosted through it in v3 (the panel is only
+  // 0.88 alpha). The ship is docked at home, so Meridian's label sits
+  // squarely behind the panel.
+  const panelLabels = await g(() => window.__game.debugLabels().labels);
+  const statsPanel = { x: 360, y: 200, w: 560, h: 400 };
+  const behindPanel = panelLabels.filter((l) => {
+    const r = toRect(l);
+    return r.x < statsPanel.x + statsPanel.w && r.x + r.w > statsPanel.x && r.y < statsPanel.y + statsPanel.h && r.y + r.h > statsPanel.y;
+  });
+  check('no label behind the victory stats panel', behindPanel.length === 0, behindPanel.map((l) => l.text).join(', ') || 'none');
   const stats = await g(() => window.__game.world.stats);
-  check('victory stats recorded', stats.scans >= 12 && stats.discoveries >= 13, `scans ${stats.scans}, discoveries ${stats.discoveries}`);
+  check('victory stats recorded', stats.scans >= 13 && stats.discoveries >= 14, `scans ${stats.scans}, discoveries ${stats.discoveries}`);
+  // 14b. No world label sits behind the victory title: "✓ Auralis"
+  // peeked out behind "GRAND SURVEY FILED" in v3. Park the ship so
+  // Auralis's label falls squarely in the title band (its label would
+  // be drawn there in v3) and assert the band stays clear.
+  const auralis2 = await g(() => { const p = window.__game.debug.planet('auralis'); return { x: p.x, y: p.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 150), auralis2);
+  await sleep(300);
+  const victoryLabels = await g(() => window.__game.debugLabels().labels);
+  const titleBand = { x: 200, y: 86, w: 880, h: 100 };
+  const behindTitle = victoryLabels.filter((l) => {
+    const r = toRect(l);
+    return r.x < titleBand.x + titleBand.w && r.x + r.w > titleBand.x && r.y < titleBand.y + titleBand.h && r.y + r.h > titleBand.y;
+  });
+  check('no label behind the victory title', behindTitle.length === 0, behindTitle.map((l) => l.text).join(', ') || 'none');
 
   // 15. R restarts instantly with a clean state.
   await page.keyboard.press('KeyR');
@@ -313,6 +376,16 @@ async function main() {
     for (const id of ['monolith', 'whisper', 'silence', 'glass']) window.__game.debug.findAnomaly(id);
   });
   check('Deep Survey completes at 12 finds', await g(() => window.__game.world.contracts.find((c) => c.id === 'deep-survey').done));
+
+  // 15e. The Anomaly Master tier pays at 16 finds: the 12 above plus
+  // the last four (Archive, Echo, Choir, Relic) make 16. It is not
+  // done at 15.
+  await g(() => {
+    for (const id of ['archive', 'echo', 'choir']) window.__game.debug.findAnomaly(id);
+  });
+  check('Anomaly Master waits at 15 finds', !(await g(() => window.__game.world.contracts.find((c) => c.id === 'anomaly-master').done)));
+  await g(() => window.__game.debug.findAnomaly('relic'));
+  check('Anomaly Master completes at 16 finds', await g(() => window.__game.world.contracts.find((c) => c.id === 'anomaly-master').done));
 
   // 15d. Station discount: Cinder Dock cuts the ION ENGINE 20%.
   // Engine level 1 costs 150 list, 120 at the Dock.

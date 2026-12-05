@@ -3,7 +3,7 @@
 // uncharted planet, hold SPACE to scan when in range, dock and refuel
 // when fuel runs low. Passes with no errors and at least one planet
 // charted. A 180-second run should finish the whole survey: chart all
-// twelve planets and find the relic.
+// thirteen planets and find the relic.
 const { chromium } = require('/home/hatch/workspace/pwtest2/node_modules/playwright-core');
 
 const SECONDS = Number(process.argv[2] || 60);
@@ -87,7 +87,16 @@ async function main() {
       await sleep(250);
       continue;
     }
-    const target = snap.planets.find((p) => !p.charted);
+    // Nearest uncharted planet first: the list order zig-zags across
+    // the system (Auralis, Cinder, Thalassa, Pyre, ...), so taking the
+    // first uncharted world every time flew the ship back and forth
+    // across the whole map. All planets drift at the same rate, so
+    // their relative angles never change — the nearest one now stays
+    // the nearest one until it is charted.
+    const target = snap.planets.filter((p) => !p.charted).reduce((best, p) => {
+      const d = Math.hypot(p.x - snap.ship.x, p.y - snap.ship.y);
+      return !best || d < best.d ? { ...p, d } : best;
+    }, null);
     if (!target) {
       // All charted: head for the relic anomaly.
       const relic = await page.evaluate(() => {
@@ -125,7 +134,7 @@ async function main() {
     const elapsed = Math.floor((Date.now() - start) / 1000);
     if (elapsed - lastReport >= 15) {
       lastReport = elapsed;
-      console.log(`${elapsed}s: charted ${snap.charted}/12, fuel ${snap.ship.fuel.toFixed(0)}, hull ${snap.ship.hull.toFixed(0)}`);
+      console.log(`${elapsed}s: charted ${snap.charted}/13, fuel ${snap.ship.fuel.toFixed(0)}, hull ${snap.ship.hull.toFixed(0)}`);
     }
   }
   await setKeys(new Set());
@@ -136,7 +145,7 @@ async function main() {
     log: window.__game.log.length,
     time: Math.floor(window.__game.world.time),
   }));
-  console.log(`SOAK ${SECONDS}s: state=${final.state}, charted=${final.charted}/12, credits=${final.credits}, log=${final.log}, mission time=${final.time}s, errors=${errors.length}`);
+  console.log(`SOAK ${SECONDS}s: state=${final.state}, charted=${final.charted}/13, credits=${final.credits}, log=${final.log}, mission time=${final.time}s, errors=${errors.length}`);
   if (errors.length > 0) console.log('ERRORS:', errors.join(' | ').slice(0, 500));
   const ok = errors.length === 0 && final.charted >= 1 && final.state !== 'over';
   console.log(ok ? 'SOAK PASS' : 'SOAK FAIL');
