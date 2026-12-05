@@ -178,6 +178,36 @@ async function main() {
   check('scan charts Nocturne', (await g(() => window.__game.debug.planet('nocturne').charted)) === true);
   check('Nocturne survey yields relics and helium', relics2 >= 4 && heliumN > 0, `relics ${relics2}, helium ${heliumN}`);
 
+  // 7e. Scanning the new moon Wisp charts it and yields helium and ice.
+  // Wisp circles Zephyr, so park on the moon's far side from the giant:
+  // from there the moon is nearer than Zephyr itself, so the scan
+  // targets the moon, not its host. The hold is emptied first: the
+  // moon sits inside Zephyr's scoop range, so the 2.6 s scan also
+  // scoops ~8 helium, and with the 44 units already aboard the survey
+  // grants would hit the 60-unit cap and the ice would be lost (the
+  // grant order is helium first, ice second). The helium delta is a
+  // floor, not exact — survey 8 plus at least 7.8 scooped over the
+  // scan — while the ice delta is exact.
+  await g(() => { for (const k of ['titanium', 'helium', 'ice', 'xeno', 'relic', 'platinum', 'coral']) window.__game.debug.setCargo(k, 0); });
+  const wisp = await g(() => {
+    const w = window.__game.debug.planet('wisp');
+    const z = window.__game.debug.planet('zephyr');
+    return { wx: w.x, wy: w.y, zx: z.x, zy: z.y };
+  });
+  const wdx = wisp.wx - wisp.zx;
+  const wdy = wisp.wy - wisp.zy;
+  const wd = Math.hypot(wdx, wdy);
+  await g(({ x, y }) => window.__game.debug.teleport(x, y), { x: wisp.wx + (wdx / wd) * 120, y: wisp.wy + (wdy / wd) * 120 });
+  const heW0 = await g(() => window.__game.ship.cargo.helium);
+  const iceW0 = await g(() => window.__game.ship.cargo.ice);
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.charted >= 5, 8000, 'wisp charted');
+  await page.keyboard.up('Space');
+  const heW1 = await g(() => window.__game.ship.cargo.helium);
+  const iceW1 = await g(() => window.__game.ship.cargo.ice);
+  check('scan charts Wisp', (await g(() => window.__game.debug.planet('wisp').charted)) === true);
+  check('Wisp survey yields helium and ice', heW1 - heW0 >= 15 && iceW1 - iceW0 === 4, `helium ${heW0} -> ${heW1.toFixed(1)}, ice ${iceW0} -> ${iceW1}`);
+
   // 8. Gas scooping near Zephyr adds helium-3.
   const zephyr = await g(() => { const p = window.__game.debug.planet('zephyr'); return { x: p.x, y: p.y, r: p.r }; });
   await g(({ x, y }) => window.__game.debug.teleport(x, y + 200), { x: zephyr.x, y: zephyr.y });
@@ -271,7 +301,7 @@ async function main() {
   await waitFor(page, () => window.__game.world.anomalies.find((a) => a.id === 'relic').found, 8000, 'relic found');
   await page.keyboard.up('Space');
   check('relic found, survey ready', (await g(() => window.__game.world.won)) === true);
-  check('System Master completes at 13 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
+  check('System Master completes at 14 planets', await g(() => window.__game.world.contracts.find((c) => c.id === 'system-master').done));
   const home = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
   await g(({ x, y }) => window.__game.debug.teleport(x + 100, y), home);
   await page.keyboard.press('KeyE');
@@ -289,7 +319,7 @@ async function main() {
   });
   check('no label behind the victory stats panel', behindPanel.length === 0, behindPanel.map((l) => l.text).join(', ') || 'none');
   const stats = await g(() => window.__game.world.stats);
-  check('victory stats recorded', stats.scans >= 13 && stats.discoveries >= 14, `scans ${stats.scans}, discoveries ${stats.discoveries}`);
+  check('victory stats recorded', stats.scans >= 14 && stats.discoveries >= 15, `scans ${stats.scans}, discoveries ${stats.discoveries}`);
   // 14b. No world label sits behind the victory title: "✓ Auralis"
   // peeked out behind "GRAND SURVEY FILED" in v3. Park the ship so
   // Auralis's label falls squarely in the title band (its label would
@@ -322,9 +352,22 @@ async function main() {
   await page.keyboard.up('ArrowRight');
   const fuelB1 = await g(() => window.__game.ship.fuel);
   const burnPlain = fuelB0 - fuelB1;
-  // Without the Tractor Beam, Zephyr is out of scan range at 280 units.
-  const zephyr2 = await g(() => { const p = window.__game.debug.planet('zephyr'); return { x: p.x, y: p.y, r: p.r }; });
-  await g(({ x, y, r }) => window.__game.debug.teleport(x, y + r + 280), zephyr2);
+  // Without the Tractor Beam, Zephyr is out of scan range at 280 units
+  // (surface distance). Park on the far side of Zephyr from Wisp: the
+  // moon orbits at 150, so a ship 280 out on the moon's side would be
+  // inside Wisp's scan range and nearScannable would return the moon.
+  const zephyr2 = await g(() => {
+    const p = window.__game.debug.planet('zephyr');
+    const w = window.__game.debug.planet('wisp');
+    return { x: p.x, y: p.y, r: p.r, wx: w.x, wy: w.y };
+  });
+  const awayFromWisp = ({ x, y, r, wx, wy }) => {
+    const dx = x - wx;
+    const dy = y - wy;
+    const d = Math.hypot(dx, dy);
+    window.__game.debug.teleport(x + (dx / d) * (r + 280), y + (dy / d) * (r + 280));
+  };
+  await g(awayFromWisp, zephyr2);
   check('no scan range without the Tractor Beam', (await g(() => window.__game.nearScan())) === null, `near=${await g(() => window.__game.nearScan())}`);
   // Dock at Meridian and buy both upgrades.
   const home2 = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
@@ -337,10 +380,11 @@ async function main() {
   await page.mouse.click(640, 663);
   await sleep(300);
   check('Afterburner installs', (await g(() => window.__game.world.upgrades.afterburner)) === 1);
-  // Undock and re-check the scan from the same stand-off.
+  // Undock and re-check the scan from the same stand-off (the far side
+  // from Wisp, so the moon is not the nearest scannable).
   await page.keyboard.press('KeyE');
   await sleep(300);
-  await g(({ x, y, r }) => window.__game.debug.teleport(x, y + r + 280), zephyr2);
+  await g(awayFromWisp, zephyr2);
   check('Tractor Beam reaches Zephyr at 280 units', (await g(() => window.__game.nearScan())) === 'Zephyr', `near=${await g(() => window.__game.nearScan())}`);
   // Refuel, then measure the boosted burn again.
   const home3 = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
@@ -549,7 +593,56 @@ async function main() {
   const burnStandard = fuelS0 - fuelS1;
   check('hard mode burns thrust fuel faster', burnHard > burnStandard * 1.25, `burn ${burnStandard.toFixed(2)} -> ${burnHard.toFixed(2)}`);
 
-  // 17. No errors, no failed or external requests.
+  // 17. The v6 render fixes: the station ring glyph hides behind the
+  // hint banner and the log panel, and the early-game controls hint
+  // clears the log panel's top edge.
+  // 17a. The ring glyph hides behind the hint banner: force a flare
+  // warning (the banner shows), then park the ship so Meridian Gate's
+  // ring sits at screen (640, 108), squarely inside the banner.
+  await g(() => { window.__game.world.flare.nextAt = window.__game.world.time + 0.2; });
+  await waitFor(page, () => window.__game.flarePhase() === 'warn', 8000, 'flare warning for the banner check');
+  const meridian = await g(() => { const s = window.__game.debug.station('meridian'); return { x: s.x, y: s.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 292), meridian);
+  await sleep(300);
+  const bannerDbg = await g(() => window.__game.debugLabels());
+  const bannerGlyph = bannerDbg.glyphs.filter((gl) => gl.text === 'Meridian Gate');
+  check('station ring hides behind the hint banner', bannerGlyph.length === 0, bannerDbg.glyphs.map((gl) => `${gl.text}@${gl.x.toFixed(0)},${gl.y.toFixed(0)}`).join('; ') || 'no glyphs');
+  // 17b. The ring glyph hides behind the log panel: park the ship so
+  // Meridian Gate's ring sits at screen (200, 700), inside the panel.
+  await g(({ x, y }) => window.__game.debug.teleport(x + 440, y - 300), meridian);
+  await sleep(300);
+  const logDbg = await g(() => window.__game.debugLabels());
+  const logGlyph = logDbg.glyphs.filter((gl) => gl.text === 'Meridian Gate');
+  check('station ring hides behind the log panel', logGlyph.length === 0, logDbg.glyphs.map((gl) => `${gl.text}@${gl.x.toFixed(0)},${gl.y.toFixed(0)}`).join('; ') || 'no glyphs');
+  // 17c. The same ring draws when it is clear of every panel: park
+  // the ship 100 below Meridian Gate, so the ring sits at screen
+  // (640, 300) — the camera centres the ship at (640, 400), so the
+  // station's screen position is the ship's minus the offset. (Parking
+  // the ship 400 below the station, as first written, puts the ring at
+  // screen y = 0, behind the HUD — the glyph is then correctly hidden
+  // and the check fails for the wrong reason.)
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 100), meridian);
+  await sleep(300);
+  const clearDbg = await g(() => window.__game.debugLabels());
+  const clearGlyph = clearDbg.glyphs.filter((gl) => gl.text === 'Meridian Gate');
+  check('station ring draws in open space', clearGlyph.length === 1, clearDbg.glyphs.map((gl) => `${gl.text}@${gl.x.toFixed(0)},${gl.y.toFixed(0)}`).join('; ') || 'no glyphs');
+  // 17d. The early-game controls hint clears the log panel's top edge:
+  // reload for a fresh run (time < 12), scan Auralis so the log grows
+  // tall, then the hint's bottom must clear the panel's top by 8 px.
+  await page.goto(BASE + '?seed=7', { waitUntil: 'load' });
+  await sleep(600);
+  await page.keyboard.press('Enter');
+  await sleep(300);
+  const auralis4 = await g(() => { const p = window.__game.debug.planet('auralis'); return { x: p.x, y: p.y }; });
+  await g(({ x, y }) => window.__game.debug.teleport(x, y + 120), auralis4);
+  await page.keyboard.down('Space');
+  await waitFor(page, () => window.__game.charted >= 1, 8000, 'auralis charted for the hint check');
+  await page.keyboard.up('Space');
+  const hintDbg = await g(() => window.__game.debugLabels());
+  const hintGap = hintDbg.hint && hintDbg.logRect ? hintDbg.logRect.y - (hintDbg.hint.y + 6.5) : null;
+  check('controls hint clears the log panel', hintGap !== null && hintGap >= 8, hintDbg.hint && hintDbg.logRect ? `hint y ${hintDbg.hint.y}, log top ${hintDbg.logRect.y}, gap ${hintGap.toFixed(1)}` : 'no hint or log rect');
+
+  // 18. No errors, no failed or external requests.
   check('no console/page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
   check('no failed requests', failedRequests.length === 0, failedRequests.join(', '));
   check('no external requests', externalRequests.length === 0, externalRequests.join(', '));

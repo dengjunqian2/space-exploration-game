@@ -3,10 +3,14 @@
 // uncharted planet, hold SPACE to scan when in range, dock and refuel
 // when fuel runs low. Passes with no errors and at least one planet
 // charted. A 180-second run should finish the whole survey: chart all
-// thirteen planets and find the relic.
+// fourteen planets and find the relic. `node soak.cjs 180 --hard`
+// plays the same survey in hard mode (H on the title screen first),
+// with a harder fuel estimate and a higher boost threshold, because
+// hard engines drink faster; a 180 s hard run must finish too.
 const { chromium } = require('/home/hatch/workspace/pwtest2/node_modules/playwright-core');
 
 const SECONDS = Number(process.argv[2] || 60);
+const HARD_MODE = process.argv.includes('--hard');
 const BASE = 'http://localhost:8080/index.html';
 const errors = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,6 +25,19 @@ async function main() {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.goto(BASE + '?seed=7', { waitUntil: 'load' });
   await sleep(500);
+  if (HARD_MODE) {
+    // H on the title screen flips to hard mode; it survives into the run.
+    await page.keyboard.press('KeyH');
+    await sleep(200);
+    const hard = await page.evaluate(() => window.__game.hardMode());
+    console.log(`hard mode ${hard ? 'on' : 'FAILED TO ENGAGE'}`);
+    if (!hard) {
+      console.log('SOAK FAIL');
+      process.exitCode = 1;
+      await browser.close();
+      return;
+    }
+  }
   await page.keyboard.press('Enter');
   await sleep(300);
 
@@ -56,10 +73,13 @@ async function main() {
   // plus a 15-fuel reserve for braking drift. v4 only docked when
   // fuel fell under 25, so the ship sometimes had to limp home on
   // fumes after a far scan; checking before the leg is cheaper.
+  // Hard mode engines drink faster (2.0 thrust fuel, 18 boost), so
+  // the hard estimate prices each unit of distance higher.
   function fuelForLeg(snap, tx, ty) {
     const toTarget = Math.hypot(tx - snap.ship.x, ty - snap.ship.y);
     const station = nearestStation(snap, tx, ty);
-    return (toTarget + station.d) * 0.01 + 15;
+    const perUnit = HARD_MODE ? 0.013 : 0.01;
+    return (toTarget + station.d) * perUnit + 15;
   }
 
   // Steer to the nearest station and dock when close. Returns true
@@ -138,7 +158,7 @@ async function main() {
       if (d < 150) {
         await setKeys(scanKeys(snap.ship));
       } else {
-        await setKeys(steerKeys(snap.ship, relic.x, relic.y, snap.ship.fuel > 50));
+        await setKeys(steerKeys(snap.ship, relic.x, relic.y, snap.ship.fuel > (HARD_MODE ? 65 : 50)));
       }
       await sleep(250);
       continue;
@@ -165,26 +185,30 @@ async function main() {
       const dist = Math.hypot(dx, dy);
       const sx = target.x - (dx / dist) * (target.r + 140);
       const sy = target.y - (dy / dist) * (target.r + 140);
-      await setKeys(steerKeys(snap.ship, sx, sy, snap.ship.fuel > 50));
+      await setKeys(steerKeys(snap.ship, sx, sy, snap.ship.fuel > (HARD_MODE ? 65 : 50)));
     }
     await sleep(250);
     const elapsed = Math.floor((Date.now() - start) / 1000);
     if (elapsed - lastReport >= 15) {
       lastReport = elapsed;
-      console.log(`${elapsed}s: charted ${snap.charted}/13, fuel ${snap.ship.fuel.toFixed(0)}, hull ${snap.ship.hull.toFixed(0)}`);
+      console.log(`${elapsed}s: charted ${snap.charted}/${snap.planets.length}, fuel ${snap.ship.fuel.toFixed(0)}, hull ${snap.ship.hull.toFixed(0)}`);
     }
   }
   await setKeys(new Set());
   const final = await page.evaluate(() => ({
     state: window.__game.state,
     charted: window.__game.charted,
+    total: window.__game.world.planets.length,
     credits: Math.floor(window.__game.ship.credits),
     log: window.__game.log.length,
     time: Math.floor(window.__game.world.time),
   }));
-  console.log(`SOAK ${SECONDS}s: state=${final.state}, charted=${final.charted}/13, credits=${final.credits}, log=${final.log}, mission time=${final.time}s, errors=${errors.length}`);
+  console.log(`SOAK ${SECONDS}s${HARD_MODE ? ' [hard]' : ''}: state=${final.state}, charted=${final.charted}/${final.total}, credits=${final.credits}, log=${final.log}, mission time=${final.time}s, errors=${errors.length}`);
   if (errors.length > 0) console.log('ERRORS:', errors.join(' | ').slice(0, 500));
-  const ok = errors.length === 0 && final.charted >= 1 && final.state !== 'over';
+  // A 180 s run must finish the whole survey; a 60 s run only needs
+  // to get going without errors or a lost ship.
+  const target = SECONDS >= 180 ? final.total : 1;
+  const ok = errors.length === 0 && final.charted >= target && final.state !== 'over';
   console.log(ok ? 'SOAK PASS' : 'SOAK FAIL');
   if (!ok) process.exitCode = 1;
   await browser.close();
