@@ -1,0 +1,65 @@
+[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/dengjunqian2/space-exploration-game/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard)
+[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/dengjunqian2/space-exploration-game/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
+
+# Starfall Frontier
+
+A complete, original space exploration game. You pilot a survey ship
+across the Vela Reach — nine planets, three stations, twelve anomaly
+sites, asteroid belts and solar flares — chart every world, find the
+Starfall Relic, and file the Grand Survey at Meridian Gate.
+
+See [the bounty page](https://make.fun/bounty/best-space-exploration-game-20261204-1200).
+
+## How to play
+
+- **Fly:** WASD or arrow keys thrust, SHIFT boosts (drinks fuel).
+  Click anywhere on the map to set an autopilot destination.
+- **Scan:** fly within range of a planet or anomaly and hold SPACE
+  until the scan ring closes. A charted planet pays credits and cargo.
+- **Dock:** press E near a station to refuel, repair, sell cargo, buy
+  upgrades and turn in contracts.
+- **Scoop:** fly slowly through Zephyr's upper clouds to scoop
+  helium-3 for free.
+- **Win:** chart all 9 planets, find the Starfall Relic, then dock at
+  Meridian Gate to file the survey.
+
+## What is in the system
+
+- 9 planets, each with its own look, lore and survey yields: Auralis
+  (home), Cinder (titanium), Thalassa (ocean), Kestrel (desert),
+  Boreas (ice), Zephyr (gas giant, helium-3), Verdant (jungle),
+  Obsidian (relics) and Halo (ringed world).
+- 3 stations: Meridian Gate (home), Cinder Dock, Zephyr Rig.
+- 12 anomaly sites, including the derelict "SS Wayfarer", the Monolith
+  of Kess, Comet Asha and the Starfall Relic itself.
+- 8 contracts that pay for charting, deliveries and the relic find.
+- 6 ship upgrades in 3 levels each: Ion Engine, Deep Scanner, Cargo
+  Hold, Deflector Shield, Fuel Tank and Scoop Array.
+- 5 resources to survey, carry and sell: Titanium, Helium-3, Water
+  Ice, Xenobio and Relics.
+- Hazards: 118 asteroids in three belts, and solar flares that burn
+  any ship too close to Vela Prime.
+- An exploration log that records every discovery with its lore, a
+  live minimap of the whole system, and a mission clock.
+
+## Run it
+
+```sh
+node serve.ts
+# open http://localhost:8080
+```
+
+No build step, no network requests, no libraries: plain static files
+and synthesised Web Audio sounds. `P` pauses, `M` mutes, `C`
+contracts, `L` the full log, `H` help, `R` restarts.
+
+## Hand in
+
+```sh
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+```
+
+`main.ts` (Node 22, standard library only) copies `game/` and
+`screenshots/` to the output directory and writes
+`/output/dossier.json` with the vendored make.fun library.
