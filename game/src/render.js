@@ -58,10 +58,12 @@ let toastRect = null;
 let panelRect = null;
 // The world labels the last frame actually drew, and the scan readout
 // (if any), for the play-test: { text, x, y, w, h } in screen space.
-// drawnGlyphs records the station ring glyphs actually drawn, and
-// lastHint the early-game controls hint, for the same reason.
+// drawnGlyphs records the station ring glyphs actually drawn, drawnHubs
+// the station hub discs actually drawn, and lastHint the early-game
+// controls hint, for the same reason.
 let drawnLabels = [];
 let drawnGlyphs = [];
+let drawnHubs = [];
 let lastScanText = null;
 let lastHint = null;
 
@@ -320,9 +322,12 @@ export function createRenderer(canvas) {
     if (x < -120 || x > VIEW.width + 120 || y < -120 || y > VIEW.height + 120) return;
     // The rotating ring glyph hides behind a banner or a panel, like
     // a label does: in the v5 danger shot the station crosshair sat
-    // behind the flare banner. The hub and the name label are drawn
-    // regardless — the hub is the station body, the label has its own
-    // hiding rule.
+    // behind the flare banner. The hub hides the same way (v9): it is
+    // a 12 px disc, and when it straddles a banner's edge only a cyan
+    // arc peeks out — the v8 danger shot showed exactly that above the
+    // flare banner. The name label has its own hiding rule. A hidden
+    // hub loses nothing: its ring and label hide in the same region,
+    // and the minimap still shows the station.
     if (!glyphHidden(x, y, 38)) {
       ctx.save();
       ctx.translate(x, y);
@@ -341,12 +346,15 @@ export function createRenderer(canvas) {
       ctx.restore();
       noteGlyph(station.name, x, y, 38);
     }
-    ctx.fillStyle = '#0a2036';
-    ctx.beginPath();
-    ctx.arc(x, y, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#7fe7ff';
-    ctx.stroke();
+    if (!glyphHidden(x, y, 12)) {
+      ctx.fillStyle = '#0a2036';
+      ctx.beginPath();
+      ctx.arc(x, y, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#7fe7ff';
+      ctx.stroke();
+      drawnHubs.push({ kind: 'station-hub', text: station.name, x, y, w: 24, h: 24 });
+    }
     const stationLabel = `▣ ${station.name}`;
     if (!labelHidden(x, y - 46, stationLabel, 13, 'bold')) {
       text(stationLabel, x, y - 46, 13, '#7fe7ff', 'center', 'bold');
@@ -682,16 +690,18 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     text('STARFALL FRONTIER', VIEW.width / 2, 150, 64, '#dfe9f5', 'center', 'bold');
-    text('A survey ship. Sixteen worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
+    text('A survey ship. Seventeen worlds. One Grand Survey.', VIEW.width / 2, 205, 20, COLORS.gold, 'center');
     text('Chart every planet of the Vela Reach, find the Starfall Relic,', VIEW.width / 2, 250, 16, COLORS.text, 'center');
     text('and file the survey at Meridian Gate — before your fuel runs out.', VIEW.width / 2, 274, 16, COLORS.text, 'center');
     panel(VIEW.width / 2 - 330, 310, 660, 190, 0.85);
-    text('THE VELA REACH — 16 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
+    text('THE VELA REACH — 17 WORLDS', VIEW.width / 2, 336, 14, COLORS.dim, 'center', 'bold');
     const names = state.planets.map((p) => p.name);
-    // Sixteen names now, so the two title rows split 8 and 8 (7 and 8
-    // in v7): each row stays under ~900 px at 15 px type.
-    text(names.slice(0, 8).join('   ·   '), VIEW.width / 2, 366, 15, COLORS.text, 'center');
-    text(names.slice(8).join('   ·   '), VIEW.width / 2, 392, 15, COLORS.text, 'center');
+    // Seventeen names now, so the two title rows split 9 and 8 (8 and 8
+    // in v8): the 9-name row is ~715 px at 15 px type, which would sit
+    // 2 px from the panel's edges, so the name rows run at 14 px type
+    // instead (~667 px, ~26 px clear each side).
+    text(names.slice(0, 9).join('   ·   '), VIEW.width / 2, 366, 14, COLORS.text, 'center');
+    text(names.slice(9).join('   ·   '), VIEW.width / 2, 392, 14, COLORS.text, 'center');
     text('16 anomaly sites  ·  4 stations  ·  14 contracts  ·  8 ship upgrades', VIEW.width / 2, 424, 14, COLORS.text, 'center');
     text('Asteroid belts and solar flares guard the good survey sites.', VIEW.width / 2, 450, 13, COLORS.dim, 'center');
     text('WASD / ARROWS thrust      SHIFT boost      SPACE hold to scan', VIEW.width / 2, 478, 14, COLORS.text, 'center');
@@ -825,7 +835,7 @@ export function createRenderer(canvas) {
     panel(VIEW.width / 2 - 320, 110, 640, 520, 0.94);
     text('HOW TO EXPLORE', VIEW.width / 2, 164, 26, COLORS.gold, 'center', 'bold');
     const lines = [
-      ['Goal', 'Chart all 16 planets, find the Starfall Relic, dock at Meridian Gate.'],
+      ['Goal', 'Chart all 17 planets, find the Starfall Relic, dock at Meridian Gate.'],
       ['Fly', 'WASD or arrows thrust. SHIFT boosts (drinks fuel). Click the map to autopilot.'],
       ['Scan', 'Fly within range of a planet or anomaly and hold SPACE until the ring closes.'],
       ['Fuel', 'Thrust and boost burn fuel. Refuel at stations — or scoop helium-3 near Zephyr.'],
@@ -946,6 +956,7 @@ export function createRenderer(canvas) {
       } else toastRect = null;
       drawnLabels = [];
       drawnGlyphs = [];
+      drawnHubs = [];
       lastScanText = null;
       lastHint = null;
       drawWorld(state, cam, time);
@@ -988,13 +999,14 @@ export function createRenderer(canvas) {
     },
     // The world labels the last frame drew and the scan readout, for
     // the play-test to assert label placement (see VERIFICATION.md).
-    // Also the station ring glyphs drawn, the early-game controls
-    // hint, and the log panel's rect, for the same reason.
+    // Also the station ring glyphs and hub discs drawn, the early-game
+    // controls hint, and the log panel's rect, for the same reason.
     debugLabels() {
       return {
         labels: drawnLabels.slice(),
         scanText: lastScanText,
         glyphs: drawnGlyphs.slice(),
+        hubs: drawnHubs.slice(),
         hint: lastHint,
         logRect: logRect ? { ...logRect } : null,
       };

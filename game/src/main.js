@@ -243,7 +243,7 @@ function runGame() {
     accumulator = 0;
     screen = SCREEN_PLAY;
     audio.launch();
-    announce('Playing. Chart the sixteen worlds of the Vela Reach.');
+    announce('Playing. Chart the seventeen worlds of the Vela Reach.');
   }
 
   function handleActions() {

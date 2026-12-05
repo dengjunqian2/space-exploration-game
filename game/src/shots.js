@@ -204,14 +204,19 @@ function danger(world) {
       }
     }
     // The nudge above moved the whole frame down, which dragged
-    // Cinder Dock's hub under the HUD: the hub is a station body, so
-    // it draws regardless of the label rule, and its top half sat
-    // behind the HUD panel with only a cyan arc peeking out. Push the
-    // frame a little further down so the hub's top clears the HUD's
-    // bottom edge (76) by 8 px. This only ever moves the ship up,
-    // which moves Cinder further down — it can never undo the label
-    // clearance above. If the spot is unreachable, leave it and the
-    // play-test's framing check will catch it.
+    // Cinder Dock's hub under the HUD. In v8 the hub drew regardless
+    // of panels, so the frame was pushed further down until the hub's
+    // top cleared the HUD's bottom edge (76) by 8 px — and the v8
+    // danger shot still showed its top half as a cyan arc above the
+    // flare banner. In v9 the hub hides behind banners and panels
+    // like the ring glyph does (see render.js drawStation), so the arc
+    // is gone whatever the frame does; this nudge is kept because it
+    // also sets Cinder's disc further below the banner (the v8
+    // framing, disc y 182–274, is the verified composition). It only
+    // ever moves the ship up, which moves Cinder further down — it
+    // can never undo the label clearance above. If the spot is
+    // unreachable, leave it and the play-test's framing check will
+    // catch it.
     const dock = world.state.stations.find((s) => s.name === 'Cinder Dock');
     if (dock) {
       const dockSy = dock.y - camY(ship.y);
@@ -242,9 +247,9 @@ function victory(world) {
       extra += 1;
     }
   }
-  // 16 charted planets + the relic + 11 extra anomalies = 28 discoveries.
-  world.state.stats.discoveries = 28;
-  world.state.stats.scans = 16;
+  // 17 charted planets + the relic + 11 extra anomalies = 29 discoveries.
+  world.state.stats.discoveries = 29;
+  world.state.stats.scans = 17;
   world.state.stats.creditsEarned = 3900;
   ship.credits = 3900;
   ship.cargo.titanium = 12;

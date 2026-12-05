@@ -1,4 +1,4 @@
-// Starfall Frontier — all the content: the sixteen worlds of the Vela
+// Starfall Frontier — all the content: the seventeen worlds of the Vela
 // Reach, its four stations, sixteen anomaly sites, fourteen contracts and
 // the lore the exploration log quotes. Nothing here is copied from
 // another game: every name, place and line is written for this system.
@@ -139,6 +139,20 @@ export const PLANETS = [
     blurb: 'A dark moon in Nocturne’s shadow. Its craters hold relics and old platinum seams.',
     lore: 'Umbra never sees the sun at all — Nocturne shades it. The wreckage in its craters predates every colony, and its platinum seams run deep.',
   },
+  {
+    // Mistral is a fourth moon: Zephyr's second moon, riding 230
+    // units off the gas giant — past Wisp's orbit (150 + r 30 = 180),
+    // so the two moons never meet. Its storm spores carry xenobio,
+    // the first xeno on any moon (Wisp is helium and ice, Nereid
+    // coral and ice, Umbra relics and platinum). It sits inside
+    // Zephyr's scoop range, so scanning it scoops helium too, like
+    // Wisp: the survey grants are xeno and ice, the helium is scooped.
+    id: 'mistral', name: 'Mistral', moonOf: 'zephyr', moonOrbit: 230, moonAngle: 4.0, moonRate: 0.015, r: 26,
+    colors: ['#8fa8a0', '#5a7a72', '#d8e8e0'],
+    yields: { xeno: 6, ice: 6 },
+    blurb: 'A storm moon above Zephyr. Its spores carry xenobio, and its ice never melts.',
+    lore: 'Mistral rides Zephyr’s storms. Its spores drift on the gas giant’s winds, and surveyors who catch them come home with xenobio.',
+  },
 ];
 
 // Stations: where you dock, refuel, repair, sell cargo, buy upgrades
@@ -236,7 +250,7 @@ export const CONTRACTS = [
   { id: 'cartographer', name: 'Cartographer', type: 'chart', count: 3, reward: 200, desc: 'Chart any 3 planets.' },
   { id: 'journeyman', name: 'Journeyman', type: 'chart', count: 5, reward: 300, desc: 'Chart any 5 planets.' },
   { id: 'full-survey', name: 'Full Survey', type: 'chart', count: 6, reward: 400, desc: 'Chart any 6 planets.' },
-  { id: 'system-master', name: 'System Master', type: 'chart', count: 16, reward: 1100, desc: 'Chart all 16 planets.' },
+  { id: 'system-master', name: 'System Master', type: 'chart', count: 17, reward: 1100, desc: 'Chart all 17 planets.' },
   { id: 'anomaly-hunter', name: 'Anomaly Hunter', type: 'anomalies', count: 8, reward: 400, desc: 'Find any 8 anomalies.' },
   { id: 'deep-survey', name: 'Deep Survey', type: 'anomalies', count: 12, reward: 600, desc: 'Find any 12 anomalies.' },
   { id: 'anomaly-master', name: 'Anomaly Master', type: 'anomalies', count: 16, reward: 800, desc: 'Find all 16 anomalies.' },
